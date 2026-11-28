@@ -1,0 +1,83 @@
+{
+  "info": {
+    "name": "Group Feedback (MS6) - API Gateway",
+    "description": "Atelier API Gateway - MS6 Group Feedback Service (Sarra Souidi, equipe SKILLOM). Toutes les requetes 'via Gateway' passent par {{gateway}} (route lb://group-feedback-service).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Group Feedback (MS6)",
+      "item": [
+        {
+          "name": "Hello via Gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/feedback/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "feedback",
+                "hello"
+              ]
+            },
+            "description": "Route dynamique lb://group-feedback-service : la reponse indique le port de l'instance choisie (8086 ou 8096)."
+          },
+          "response": []
+        },
+        {
+          "name": "Documentation OpenAPI via Gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/feedback/v3/api-docs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "feedback",
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": "Route GROUP-FEEDBACK-DOCS : RewritePath /feedback/v3/api-docs -> /v3/api-docs."
+          },
+          "response": []
+        },
+        {
+          "name": "Hello direct (sans Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8086/api/feedback/hello",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8086",
+              "path": [
+                "api",
+                "feedback",
+                "hello"
+              ]
+            },
+            "description": "Appel direct de l'instance 8086, pour comparer avec l'appel via la Gateway."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8888",
+      "type": "string"
+    }
+  ]
+}

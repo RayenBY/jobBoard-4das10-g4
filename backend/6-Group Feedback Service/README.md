@@ -134,3 +134,103 @@ Resultat attendu dans le dashboard : `GROUP-FEEDBACK-SERVICE` avec **2 instances
 - Appels REST vers MS3 Course/Group et MS2 Profiling (OpenFeign).
 - RabbitMQ : consommer `session.scheduled` (MS7) et `account.deleted` (MS1),
   publier `feedback.survey.completed` (MS5) et `feedback.group.health` (MS4).
+
+## Atelier API Gateway
+
+Le service est accessible via la **Gateway commune** (`backend/0-API-Gateway`).
+Port 8080 par defaut ; en local, si 8080 est occupe : `$env:SERVER_PORT="8888"` avant de lancer la Gateway.
+
+Lancement de la Gateway (depuis `backend/0-API-Gateway`) :
+
+```bash
+$env:JAVA_HOME="C:\Program Files\Java\jdk-17"
+$env:SERVER_PORT="8888"
+.\mvnw.cmd spring-boot:run "-Dmaven.test.skip=true"
+```
+
+### Partie 2 - Routes statiques
+- **Methode 1 (Java)** : `RouteLocator` qui envoie `/api/feedback/**` vers `http://localhost:8086`.
+- **Methode 2 (properties)** : la meme route ecrite dans `application.properties`.
+- Limite : l'adresse est ecrite en dur ; si le service change de port ou a plusieurs instances, la route ne suit pas.
+
+### Partie 3 - Route dynamique et load balancing
+Lignes ajoutees dans `0-API-Gateway/src/main/resources/application.properties` (routes 2 et 3) :
+
+    spring.cloud.gateway.server.webflux.routes[2].id=GROUP-FEEDBACK
+    spring.cloud.gateway.server.webflux.routes[2].uri=lb://group-feedback-service
+    spring.cloud.gateway.server.webflux.routes[2].predicates[0]=Path=/api/feedback/**
+
+`lb://group-feedback-service` : la Gateway demande a **Eureka** ou se trouvent les instances du service,
+puis repartit les requetes entre elles. Deux instances sont lancees : **8086** et **8096**.
+
+| Statique (`http://localhost:8086`) | Dynamique (`lb://group-feedback-service`) |
+|---|---|
+| adresse fixe ecrite en dur | nom du service, resolu par Eureka |
+| une seule instance | plusieurs instances, load balancing |
+| a modifier si le port change | s'adapte automatiquement |
+
+![Requete vers 8086](docs/p3-lb-8086.png)
+*Via la Gateway : la requete est traitee par l'instance 8086.*
+
+![Requete vers 8096](docs/p3-lb-8096.png)
+*Requete suivante : traitee par l'instance 8096.*
+
+#### Q2.b - Algorithme de load balancing par defaut
+![Logs Round Robin](docs/p3-logs-roundrobin.png)
+*Logs TRACE de la Gateway (`ReactiveLoadBalancerClientFilter`) : 8096, 8086, 8096, 8086...*
+
+**Reponse :** les requetes alternent strictement entre les deux instances.
+L'algorithme par defaut de **Spring Cloud LoadBalancer** est donc le **Round Robin**
+(classe `RoundRobinLoadBalancer`) : chaque instance recoit la meme part des requetes.
+
+#### Q3 - Algorithme Random pour Group Feedback
+Nouvelle classe `0-API-Gateway/src/main/java/com/esprit/gateway/GroupFeedbackLoadBalancerConfig.java` :
+
+    @Configuration
+    @LoadBalancerClient(name = "group-feedback-service", configuration = RandomLoadBalancerConfig.class)
+    public class GroupFeedbackLoadBalancerConfig { }
+
+- `@LoadBalancerClient(name = ...)` applique la configuration **seulement** au service nomme ;
+  les autres microservices gardent leur algorithme.
+- `RandomLoadBalancerConfig` (deja present dans la Gateway) declare un `RandomLoadBalancer`
+  qui choisit une instance **au hasard**.
+
+![Logs Random](docs/p3-logs-random.png)
+*Apres configuration Random : 8086, 8086, 8096, 8086, 8086, 8086 (ordre irregulier).*
+
+| | Round Robin (defaut) | Random |
+|---|---|---|
+| Choix de l'instance | a tour de role | au hasard |
+| Ordre observe | 8096, 8086, 8096, 8086... | 8086, 8086, 8096, 8086... |
+| Repartition | parfaitement egale | egale en moyenne seulement |
+
+### Partie 4 - Documentation Swagger et tests Postman
+Dependance ajoutee au service : `springdoc-openapi-starter-webmvc-ui` (2.6.0),
+avec les annotations `@Tag` et `@Operation` dans `HelloController`.
+
+Dans la Gateway : route `GROUP-FEEDBACK-DOCS` (`/feedback/v3/api-docs` reecrit en `/v3/api-docs`)
+et entree `springdoc.swagger-ui.urls[1]` = **Group Feedback** dans le portail unifie.
+
+| Quoi | Lien |
+|---|---|
+| Swagger du service | http://localhost:8086/swagger-ui.html |
+| Doc OpenAPI via la Gateway | http://localhost:8888/feedback/v3/api-docs |
+| Swagger unifie (Gateway) | http://localhost:8888/swagger-ui.html, puis choisir **Group Feedback** |
+
+![Swagger du service](docs/swagger.png)
+*Swagger de Group Feedback Service (port 8086).*
+
+![Swagger unifie](docs/swagger-unifie-gateway.png)
+*Portail Swagger unifie de la Gateway : Gamification et Group Feedback ; Execute renvoie 200.*
+
+**Postman :** collection `docs/GroupFeedback-ApiGateway.postman_collection.json`
+(variable `gateway` = `http://localhost:8888`, a mettre sur 8080 si besoin).
+
+| Requete | URL |
+|---|---|
+| Hello via Gateway | `{{gateway}}/api/feedback/hello` |
+| Documentation OpenAPI via Gateway | `{{gateway}}/feedback/v3/api-docs` |
+| Hello direct (sans Gateway) | `http://localhost:8086/api/feedback/hello` |
+
+![Postman](docs/p4-postman.png)
+*Postman : GET via la Gateway, 200 OK, reponse de l'instance 8096.*
