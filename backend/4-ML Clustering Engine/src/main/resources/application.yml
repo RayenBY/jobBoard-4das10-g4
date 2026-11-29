@@ -1,26 +1,25 @@
-
 server:
   port: 8084
 
 spring:
   application:
-    name: ML-CLUSTERING # Name used by API Gateway: lb://ML-CLUSTERING
+    name: ml-clustering-service   # utilisé par la gateway : lb://ml-clustering-service
   data:
     mongodb:
-      # MongoDB connection
       uri: ${MONGODB_URI:mongodb://localhost:27017/clustering_db}
 
 # Eureka Client
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka
+      defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
       enabled: true
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
 
 # Actuator
 management:

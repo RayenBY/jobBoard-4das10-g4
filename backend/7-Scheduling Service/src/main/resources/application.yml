@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: SCHEDULING   # name used by the API Gateway: lb://SCHEDULING
+    name: scheduling-service   # utilisé par la gateway : lb://scheduling-service
 
 eureka:
   client:
