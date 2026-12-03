@@ -1,6 +1,6 @@
 # Plateforme d’apprentissage basée sur des microservices
 
-Une plateforme d’apprentissage construite autour de **7 microservices Spring Boot / Python**, derrière une **API Gateway Spring Cloud**, avec un système de découverte des services (Eureka), une configuration centralisée (Spring Cloud Config), une authentification via **Keycloak** et une communication asynchrone à travers **RabbitMQ**. L’ensemble de l’infrastructure est exécuté avec **Docker Compose**.
+Une plateforme d’apprentissage construite autour de **7 microservices Spring Boot / Python**, derrière une **API Gateway Spring Cloud**, avec un système de découverte des services (Eureka), une configuration centralisée (Spring Cloud Config), une authentification via **Keycloak** et une communication asynchrone à travers **RabbitMQ**. L’ensemble de l’infrastructure sera exécuté avec **Docker Compose**.
 
 > Chaque microservice possède sa propre base de données (*un bounded context = un microservice = une base de données*). Les services ne partagent jamais leurs tables : ils se référencent uniquement par **identifiant (ID)**, en passant par l’API du service propriétaire (OpenFeign) ou par un événement (RabbitMQ).
 
@@ -8,6 +8,7 @@ Une plateforme d’apprentissage construite autour de **7 microservices Spring B
 
 ## Table des matières
 
+- [État d'avancement](#etat-davancement)
 - [Architecture](#architecture)
 - [Microservices](#microservices)
 - [Infrastructure](#infrastructure)
@@ -21,89 +22,108 @@ Une plateforme d’apprentissage construite autour de **7 microservices Spring B
 
 ---
 
+## État d'avancement
+
+| Élément | État |
+|---------|------|
+| Eureka Server (`backend/0-Eureka-Server`) | ✅ Fait |
+| API Gateway (`backend/0-API-Gateway`) : routes `lb://`, load balancing, Swagger unifié | ✅ Fait |
+| Microservices : client Eureka, Actuator, Swagger, route dans la Gateway | ✅ MS1 (Student Cards) à MS7 |
+| Logique métier (entités, endpoints, OpenFeign) | 🟡 En cours selon les services |
+| Config Server, Keycloak, RabbitMQ, Docker Compose, Frontend | ⬜ À faire |
+
+---
+
 ## Architecture
 
 ```text
             ┌─────────────┐   login → JWT   ┌──────────────────┐
- Client ───▶│ Application │ ──────────────▶│ Keycloak :8180   │
+ Client ───▶│ Application │ ──────────────▶│ Keycloak :8180   │  (à faire)
  (Angular,  │ Web         │                 └───────┬──────────┘
   React...) └──────┬──────┘                         │ Clés publiques
                    │ Bearer JWT                     ▼
                    ▼
           ┌───────────────────────────────────────────────────────┐
-          │       API Gateway (Spring Cloud Gateway) :8080        │
+          │       API Gateway (Spring Cloud Gateway) :8089        │
           └──────────────────────┬────────────────────────────────┘
-                                 │ lb://SERVICE-NAME (Eureka)
+                                 │ lb://nom-du-service (Eureka)
    ┌──────────┬──────────┬───────┼───────┬──────────┬──────────┐
    ▼          ▼          ▼       ▼       ▼          ▼          ▼
   MS1        MS2        MS3     MS4     MS5        MS6        MS7
- Auth     User/Prof.  Course/    ML   Gamifi-   Analytics  Scheduling
-                      Group  Clustering cation
+ Student  User/Prof.  Course/    ML   Gamifi-    Group     Scheduling
+  Cards               Group  Clustering cation   Feedback
    │          │          │       │       │          │          │
-Postgres    MySQL      MySQL  MongoDB  MySQL    Postgres     MySQL
+MariaDB     MySQL      MySQL  MongoDB  H2 →      MySQL      MySQL
+                                       MySQL
 
-        MS3 ──CourseCompleted──▶ RabbitMQ ──▶ MS5
-        MS7 ──SessionScheduled─▶ RabbitMQ ──▶ MS6
+        MS3 ──CourseCompleted──▶ RabbitMQ ──▶ MS5     (à faire)
+        MS7 ──SessionScheduled─▶ RabbitMQ ──▶ MS6     (à faire)
 
  Eureka :8761 (registre des services)
- Config Server :8888 ◀── config-repo (Git)
+ Config Server :8888 ◀── config-repo (Git)            (à faire)
 ```
 
-Toutes les requêtes du client passent par l'API Gateway et contiennent un **Bearer JWT** délivré par Keycloak.
+Toutes les requêtes du client passent par l'API Gateway. Une fois Keycloak en place, elles contiendront un **Bearer JWT**.
 
 ---
 
 ## Microservices
 
-| # | Service | Responsabilité | Technologie | Base de données | Route Gateway |
-|---|---------|----------------|-------------|-----------------|---------------|
-| MS1 | **Service d'authentification (Auth Service)** | Gestion des comptes utilisateurs, des rôles et intégration avec Keycloak | Spring Boot | PostgreSQL (`auth_db`) | `/api/auth/**` |
-| MS2 | **Service Utilisateur / Profilage** | Gestion des profils, intérêts, compétences et préférences d'apprentissage | Spring Boot | MySQL (`user_db`) | `/api/users/**`, `/api/profiles/**` |
-| MS3 | **Service Cours / Groupes** | Gestion des cours, inscriptions, groupes d'étude et membres | Spring Boot | MySQL (`course_db`) | `/api/courses/**`, `/api/groups/**` |
-| MS4 | **Moteur de clustering ML** | Regroupement des apprenants en clusters à partir des caractéristiques de leurs profils | Spring Boot / Python | MongoDB (`clustering_db`) | `/api/ml-clustering/**` |
-| MS5 | **Moteur de gamification** | Gestion des points, niveaux et badges | Spring Boot | MySQL (`gamification_db`) | `/api/gamification/**` |
-| MS6 | **Service d'analyse (Analytics)** | Statistiques d'activité et indicateurs quotidiens | Spring Boot | PostgreSQL (`analytics_db`) | `/api/analytics/**` |
-| MS7 | **Service de planification (Scheduling)** | Gestion des sessions, participants et disponibilités | Spring Boot | MySQL (`scheduling_db`) | `/api/scheduling/**` |
+| # | Service | Dossier | Responsabilité | Base de données | Port | Nom Eureka | Route Gateway |
+|---|---------|---------|----------------|-----------------|------|------------|---------------|
+| MS1 | **Student Cards** | `1-Student-Cards` | Carte pour chaque étudiant et enseignant (design selon le programme ; plus tard QR code et Apple Wallet) | MariaDB (`student_card_db`) | `8081` | `student-card-service` | `/api/cards/**` |
+| MS2 | **User / Profiling** | `2-User-Profiling` | Profils, intérêts, compétences et préférences d'apprentissage | MySQL (`user_db`) | `8082` | `user-service` | `/api/users/**`, `/api/profiles/**` |
+| MS3 | **Course / Group** | `3-Course-Group` | Cours, inscriptions, groupes d'étude et membres | MySQL (`course_db`) | `8083` | `course-group-service` | `/api/courses/**` |
+| MS4 | **ML Clustering Engine** | `4-ML Clustering Engine` | Regroupement des apprenants en clusters à partir de leurs profils | MongoDB (`clustering_db`) | `8084` | `ml-clustering-service` | `/api/clustering/**` |
+| MS5 | **Gamification Engine** | `5-Gamification Engine` | Points, niveaux, badges et avatars | H2 en mémoire pour l'instant (`gamification_db`) | `8085` | `gamification-service` | `/api/gamification/**` |
+| MS6 | **Group Feedback** | `6-Group Feedback Service` | Sondages anonymes, état de santé des groupes et suivi des groupes en difficulté | MySQL (`feedback_db`, prévu) | `8086` | `group-feedback-service` | `/api/feedback/**` |
+| MS7 | **Scheduling** | `7-Scheduling Service` | Sessions, participants et disponibilités | MySQL (`scheduling_db`, prévu) | `8087` | `scheduling-service` | `/api/scheduling/**` |
+
+> Le dossier `1-Auth` contient l'ancien squelette du service d'authentification (`auth-service`, PostgreSQL `auth_db`).
+> Il n'est pas encore enregistré dans Eureka ni routé par la Gateway.
+
+Chaque service a son propre `README.md` (lancement, liens utiles, Eureka, atelier API Gateway).
 
 ---
 
 ## Infrastructure
 
-| Composant | Rôle | Port |
-|-----------|------|------|
-| **API Gateway** (Spring Cloud Gateway) | Point d'entrée unique, routage (`lb://NAME`) et validation JWT | `8080` |
-| **Keycloak** | Fournisseur d'identité, utilise le realm `jobboard` et délivre les JWT | `8180` |
-| **Eureka Server** | Registre des services (enregistrement et heartbeat toutes les 30 secondes) | `8761` |
-| **Config Server** (Spring Cloud Config) | Gestion centralisée des configurations, chargées au démarrage de chaque service | `8888` |
-| **config-repo** (GitHub) | Dépôt Git contenant les fichiers de configuration | — |
-| **RabbitMQ** | Broker de messages, avec un topic exchange nommé `platform.events` | `5672` (interface Web : `15672`) |
+| Composant | Rôle | Port | État |
+|-----------|------|------|------|
+| **API Gateway** (Spring Cloud Gateway) | Point d'entrée unique, routage (`lb://nom-du-service`), load balancing, Swagger unifié | `8089` | ✅ |
+| **Eureka Server** | Registre des services (enregistrement et heartbeat toutes les 30 secondes) | `8761` | ✅ |
+| **Keycloak** | Fournisseur d'identité, utilise le realm `jobboard` et délivre les JWT | `8180` | ⬜ |
+| **Config Server** (Spring Cloud Config) | Gestion centralisée des configurations, chargées au démarrage de chaque service | `8888` | ⬜ |
+| **config-repo** (GitHub) | Dépôt Git contenant les fichiers de configuration | — | ⬜ |
+| **RabbitMQ** | Broker de messages, avec un topic exchange nommé `platform.events` | `5672` (interface Web : `15672`) | ⬜ |
 
-Tous les services métier fonctionnent sur un même réseau Docker Compose : `jobboard-net`.
+Avec Docker Compose, tous les services métier fonctionneront sur un même réseau : `jobboard-net`.
 
 ---
 
 ## Événements asynchrones
 
-L'échange de messages est assuré par un topic exchange nommé **`platform.events`**.
+L'échange de messages sera assuré par un topic exchange nommé **`platform.events`** (pas encore implémenté).
 
-| Événement | Émetteur (Publisher) | Routing Key | File d'attente (Queue) | Consommateur (Consumer) | Effet |
-|-----------|---------------------|-------------|------------------------|--------------------------|-------|
-| `CourseCompleted` | MS3 Course / Group | `course.completed` | `gamification.queue` | MS5 Gamification | Attribue des points et des badges |
-| `SessionScheduled` | MS7 Scheduling | `session.scheduled` | `analytics.queue` | MS6 Analytics | Met à jour les statistiques |
+| Événement | Émetteur (Publisher) | Routing Key | Consommateur (Consumer) | Effet |
+|-----------|---------------------|-------------|--------------------------|-------|
+| `CourseCompleted` | MS3 Course / Group | `course.completed` | MS5 Gamification | Attribue des points et des badges |
+| `SessionScheduled` | MS7 Scheduling | `session.scheduled` | MS6 Group Feedback | À définir par MS6 |
 
-Les consommateurs sont **idempotents** : chaque événement contient un `eventId` (UUID). Si un même événement est reçu plusieurs fois, il est traité une seule fois. Les messages déjà traités sont donc ignorés.
+Les consommateurs seront **idempotents** : chaque événement contient un `eventId` (UUID). Si un même événement est reçu plusieurs fois, il est traité une seule fois.
 
 ---
 
 ## Stack technologique
 
-- **Backend :** Java, Spring Boot, Spring Cloud (Gateway, Netflix Eureka, Config, OpenFeign), Spring Data JPA / MongoDB, Spring AMQP.
+- **Backend :** Java 17, Spring Boot (3.3 à 4.1 selon les services), Spring Cloud (Gateway, Netflix Eureka, Config, OpenFeign, LoadBalancer), Spring Data JPA / MongoDB, Spring AMQP.
+- **Documentation API :** springdoc-openapi (Swagger UI), portail unifié dans la Gateway.
 - **Machine Learning :** Python (moteur de clustering).
 - **Sécurité :** Keycloak, OAuth2 / JWT.
 - **Messagerie :** RabbitMQ.
-- **Bases de données :** PostgreSQL, MySQL, MongoDB.
+- **Bases de données :** MySQL / MariaDB (XAMPP en local), PostgreSQL, MongoDB, H2.
 - **Frontend :** application Web (Angular / React).
-- **DevOps :** Docker, Docker Compose, Git / GitHub.
+- **DevOps :** Docker, Docker Compose, Git / GitHub, Postman.
 
 ---
 
@@ -111,77 +131,75 @@ Les consommateurs sont **idempotents** : chaque événement contient un `eventId
 
 ### Prérequis
 
-- Docker et Docker Compose.
-- JDK 17+ et Maven (pour compiler les services localement).
-- Python 3.10+ (pour le moteur de clustering ML, si exécuté en dehors de Docker).
-- Node.js (pour l'application Web).
+- JDK 17+ (Maven n'est pas nécessaire : chaque service a un Maven Wrapper, ou utilise celui de `backend/0-Eureka-Server`).
+- MySQL / MariaDB (XAMPP, port `3306`, utilisateur `root` sans mot de passe).
+- MongoDB pour MS4, Python 3.10+ pour le moteur ML.
+- Node.js pour l'application Web.
 
-### Lancer l'ensemble du projet
+### Lancer en local (en attendant Docker Compose)
+
+Ordre de démarrage :
+
+1. **MySQL / MariaDB** (XAMPP).
+2. **Eureka Server** : depuis `backend/0-Eureka-Server`, `.\mvnw.cmd spring-boot:run` → http://localhost:8761.
+3. **Microservices** : depuis IntelliJ (bouton ▶), ou depuis `backend/0-Eureka-Server` :
+   `.\mvnw.cmd -f "..\<dossier-du-service>\pom.xml" spring-boot:run`.
+4. **API Gateway** : depuis `backend/0-API-Gateway`, `.\mvnw.cmd spring-boot:run "-Dmaven.test.skip=true"`.
+5. **Application Web**.
+
+> Pour arrêter MySQL, utilisez le bouton **Stop** de XAMPP : un arrêt brutal (fermeture du PC ou de XAMPP sans Stop)
+> peut corrompre les tables système de MariaDB et l'empêcher de redémarrer.
+
+### Lancer avec Docker Compose (à faire)
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
-
-# Construire et démarrer toute l'infrastructure
-docker compose up -d --build
-
-# Consulter les logs
-docker compose logs -f
+docker compose up -d --build     # construire et démarrer toute l'infrastructure
+docker compose logs -f           # consulter les logs
+docker compose down              # arrêter les conteneurs
+docker compose down -v           # arrêter et supprimer les volumes (bases de données)
 ```
-
-### Ordre de démarrage
-
-Docker Compose gère automatiquement cet ordre. Toutefois, si les services sont démarrés manuellement :
-
-1. Bases de données, RabbitMQ et Keycloak.
-2. Config Server (`:8888`).
-3. Eureka Server (`:8761`).
-4. Microservices métier (MS1 → MS7).
-5. API Gateway (`:8080`).
-6. Application Web.
 
 ### URLs utiles
 
 | Composant | URL |
 |-----------|-----|
-| API Gateway | [http://localhost:8080](http://localhost:8080) |
+| API Gateway | [http://localhost:8089](http://localhost:8089) |
+| **Swagger unifié** (tous les services) | [http://localhost:8089/swagger-ui.html](http://localhost:8089/swagger-ui.html) |
 | Tableau de bord Eureka | [http://localhost:8761](http://localhost:8761) |
 | Config Server | [http://localhost:8888](http://localhost:8888) |
 | Console d'administration Keycloak | [http://localhost:8180](http://localhost:8180) |
 | Interface de gestion RabbitMQ | [http://localhost:15672](http://localhost:15672) |
 
-### Arrêter le projet
-
-```bash
-docker compose down       # Arrêter les conteneurs
-docker compose down -v    # Arrêter les conteneurs et supprimer les volumes (bases de données)
-```
-
 ---
 
 ## Routes API
 
-Toutes les requêtes passent par l'API Gateway : `http://localhost:8080`.
+Toutes les requêtes passent par l'API Gateway : `http://localhost:8089`.
 
-| Route | Microservice |
-|-------|--------------|
-| `/api/auth/**` | MS1 · Service d'authentification |
-| `/api/users/**`, `/api/profiles/**` | MS2 · Service Utilisateur / Profilage |
-| `/api/courses/**`, `/api/groups/**` | MS3 · Service Cours / Groupes |
-| `/api/ml-clustering/**` | MS4 · Moteur de clustering ML |
-| `/api/gamification/**` | MS5 · Moteur de gamification |
-| `/api/analytics/**` | MS6 · Service d'analyse |
-| `/api/scheduling/**` | MS7 · Service de planification |
+| Route | Microservice | Documentation OpenAPI via la Gateway |
+|-------|--------------|--------------------------------------|
+| `/api/cards/**` | MS1 · Student Cards | `/cards/v3/api-docs` |
+| `/api/users/**`, `/api/profiles/**` | MS2 · User / Profiling | `/users/v3/api-docs` |
+| `/api/courses/**` | MS3 · Course / Group | `/course-group/v3/api-docs` |
+| `/api/clustering/**` | MS4 · ML Clustering Engine | `/clustering/v3/api-docs` |
+| `/api/gamification/**` | MS5 · Gamification Engine | `/gamification/v3/api-docs` |
+| `/api/feedback/**` | MS6 · Group Feedback | `/feedback/v3/api-docs` |
+| `/api/scheduling/**` | MS7 · Scheduling | `/scheduling/v3/api-docs` |
+
+Load balancing : **Round Robin** par défaut ; **Random** pour `gamification-service`, `group-feedback-service` et `user-service`.
+Pour ajouter une route, voir `backend/0-API-Gateway/README.md`.
 
 ---
 
 ## Authentification
 
+À mettre en place :
+
 1. Le client se connecte via **Keycloak** (realm `jobboard`) et reçoit un **JWT**.
 2. Chaque requête envoyée à l'API Gateway contient le header `Authorization: Bearer <token>`.
 3. L'API Gateway valide le token à l'aide des clés publiques de Keycloak avant de transmettre la requête au microservice concerné.
 
-Les rôles disponibles sont :
+Les rôles prévus sont :
 
 - `STUDENT` : Étudiant.
 - `TUTOR` : Tuteur.
@@ -193,32 +211,29 @@ Les rôles disponibles sont :
 
 ```text
 .
-├── api-gateway/
-├── eureka-server/
-├── config-server/
-├── auth-service/             # MS1
-├── user-service/             # MS2
-├── course-service/           # MS3
-├── ml-clustering/            # MS4
-├── gamification-service/     # MS5
-├── analytics-service/        # MS6
-├── scheduling-service/       # MS7
+├── backend/
+│   ├── 0-API-Gateway/              # API Gateway (Spring Cloud Gateway)
+│   ├── 0-Eureka-Server/            # Registre des services
+│   ├── 1-Auth/                     # ancien squelette auth-service
+│   ├── 1-Student-Cards/            # MS1
+│   ├── 2-User-Profiling/           # MS2
+│   ├── 3-Course-Group/             # MS3
+│   ├── 4-ML Clustering Engine/     # MS4
+│   ├── 5-Gamification Engine/      # MS5
+│   ├── 6-Group Feedback Service/   # MS6
+│   └── 7-Scheduling Service/       # MS7
+├── documentation/
+│   ├── diagrams/                   # architecture, diagrammes de classes (PNG + microservices.drawio)
+│   └── presentation/               # document technique, présentation, images
 ├── frontend/
-├── docs/
-│   ├── architecture.png
-│   ├── diagramme_classes_domaine_global.drawio
-│   └── diagramme_classes_par_domaine.drawio
-├── docker-compose.yml
 └── README.md
 ```
-
-> Adaptez les noms des dossiers ci-dessus à la structure réelle de votre dépôt.
 
 ---
 
 ## Diagrammes UML
 
-Les diagrammes sont disponibles dans le dossier [`docs/`](docs/) et peuvent être ouverts avec [draw.io](https://app.diagrams.net).
+Les diagrammes sont disponibles dans le dossier [`documentation/diagrams/`](documentation/diagrams/) et peuvent être ouverts avec [draw.io](https://app.diagrams.net) (`microservices.drawio`).
 
 Ils comprennent :
 
