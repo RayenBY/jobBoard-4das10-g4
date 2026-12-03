@@ -1,0 +1,82 @@
+{
+  "info": {
+    "name": "User Profiling (MS2) - API Gateway",
+    "description": "Atelier API Gateway - MS2 User / Profiling Service. Les requetes 'via Gateway' passent par {{gateway}} (route lb://user-service).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "User Profiling (MS2)",
+      "item": [
+        {
+          "name": "Hello via Gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/users/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "hello"
+              ]
+            },
+            "description": "Route dynamique lb://user-service : la reponse indique le port de l'instance choisie (8082 ou 8092)."
+          },
+          "response": []
+        },
+        {
+          "name": "Documentation OpenAPI via Gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/users/v3/api-docs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "users",
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": "Route USER-PROFILING-DOCS : RewritePath /users/v3/api-docs -> /v3/api-docs."
+          },
+          "response": []
+        },
+        {
+          "name": "Hello direct (sans Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8082/api/users/hello",
+              "host": [
+                "localhost"
+              ],
+              "path": [
+                "api",
+                "users",
+                "hello"
+              ],
+              "protocol": "http",
+              "port": "8082"
+            },
+            "description": "Appel direct de l'instance 8082, sans passer par la Gateway."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089"
+    }
+  ]
+}

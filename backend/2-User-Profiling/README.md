@@ -1,7 +1,7 @@
 # MS2 · User / Profiling Service (user-service)
 
 Gestion des profils des apprenants : informations de profil, intérêts, compétences et style d'apprentissage.
-Port `8082`. Routes Gateway prévues : `/api/users/**` et `/api/profiles/**`.
+Port `8082`. Accessible via la **Gateway commune** (port `8089`) : `/api/users/**` et `/api/profiles/**`.
 
 Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serveur de découverte
 (voir le dossier `backend/0-Eureka-Server`) sous le nom `USER-SERVICE`, et expose sa santé via **Spring Boot Actuator**.
@@ -28,6 +28,8 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 | Niveaux de logs (Actuator) | http://localhost:8082/actuator/loggers |
 | 2e instance (port 8092) : test | http://localhost:8092/api/users/hello |
 | 2e instance (port 8092) : santé | http://localhost:8092/actuator/health |
+| **Test via la Gateway** | http://localhost:8089/api/users/hello |
+| **Swagger unifié (Gateway)** | http://localhost:8089/swagger-ui.html, puis choisir **User Profiling** |
 
 ## Lancer en local
 
@@ -66,7 +68,7 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 
 | Méthode | URL | Description |
 |---------|-----|-------------|
-| GET | `/api/users/hello` | Test : renvoie `hello microservice` |
+| GET | `/api/users/hello` | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
 
 ## Enregistrement dans Eureka (ce qui a été fait)
 
@@ -161,6 +163,124 @@ Résultat attendu dans le dashboard : `USER-SERVICE` avec **2 instances** (ports
 - **`/actuator/metrics/http.server.requests`** : après plusieurs appels à `/api/users/hello`, la mesure `COUNT`
   donne le nombre de requêtes traitées et `MAX` la durée de la plus lente.
   `?tag=status:200` ne compte que les requêtes réussies.
+
+## Atelier API Gateway
+
+Le service est accessible via la **Gateway commune** (`backend/0-API-Gateway`, port `8089`).
+
+Ordre de lancement : **MySQL** → **Eureka** → **MS2 (8082 et 8092)** → **Gateway**.
+
+```bash
+# depuis backend/0-API-Gateway
+.\mvnw.cmd spring-boot:run "-Dmaven.test.skip=true"
+```
+
+> Si le port 8089 est occupé : `$env:SERVER_PORT="8888"` avant de lancer la Gateway.
+
+### Partie 2 - Routes statiques
+
+Une route statique envoie les requêtes vers une **adresse écrite en dur**.
+
+- **Méthode 1 (Java)** : un bean `RouteLocator` dans la Gateway (exemple commenté dans `GatewayApplication`) :
+
+```java
+.route("user-profiling", r -> r.path("/api/users/**", "/api/profiles/**")
+        .uri("http://localhost:8082"))
+```
+
+- **Méthode 2 (properties)** : la même route dans `application.properties` :
+
+```properties
+spring.cloud.gateway.server.webflux.routes[N].id=USER-PROFILING-STATIC
+spring.cloud.gateway.server.webflux.routes[N].uri=http://localhost:8082
+spring.cloud.gateway.server.webflux.routes[N].predicates[0]=Path=/api/users/**,/api/profiles/**
+```
+
+- **Limite** : l'adresse est fixe. Si le service change de port ou lance une 2e instance (8092),
+  la route ne suit pas : toutes les requêtes vont sur 8082.
+
+### Partie 3 - Route dynamique et load balancing
+
+Lignes ajoutées dans `0-API-Gateway/src/main/resources/application.properties` (routes 12 et 13) :
+
+```properties
+spring.cloud.gateway.server.webflux.routes[12].id=USER-PROFILING
+spring.cloud.gateway.server.webflux.routes[12].uri=lb://user-service
+spring.cloud.gateway.server.webflux.routes[12].predicates[0]=Path=/api/users/**,/api/profiles/**
+```
+
+`lb://user-service` : la Gateway demande à **Eureka** où se trouvent les instances de `USER-SERVICE`,
+puis répartit les requêtes entre elles. Deux instances sont lancées : **8082** et **8092**.
+
+| Statique (`http://localhost:8082`) | Dynamique (`lb://user-service`) |
+|---|---|
+| adresse fixe écrite en dur | nom du service, résolu par Eureka |
+| une seule instance | plusieurs instances, load balancing |
+| à modifier si le port change | s'adapte automatiquement |
+
+#### Algorithme par défaut : Round Robin
+
+10 appels à http://localhost:8089/api/users/hello (résultat obtenu) :
+
+```
+8082, 8092, 8082, 8092, 8082, 8092, 8082, 8092, 8082, 8092
+```
+
+Les logs TRACE de la Gateway (`ReactiveLoadBalancerClientFilter`) confirment l'alternance :
+`url before: lb://user-service/...` puis `url chosen: http://...:8082/...`, puis `...:8092/...`.
+
+**Réponse :** les requêtes alternent strictement entre les deux instances.
+L'algorithme par défaut de **Spring Cloud LoadBalancer** est le **Round Robin** (`RoundRobinLoadBalancer`).
+
+#### Algorithme Random pour User Profiling
+
+Nouvelle classe `0-API-Gateway/src/main/java/com/esprit/gateway/UserServiceLoadBalancerConfig.java` :
+
+```java
+@Configuration
+@LoadBalancerClient(name = "user-service", configuration = RandomLoadBalancerConfig.class)
+public class UserServiceLoadBalancerConfig { }
+```
+
+- `@LoadBalancerClient(name = "user-service", ...)` applique la configuration **seulement** à `user-service` ;
+  les autres microservices gardent leur algorithme.
+- `RandomLoadBalancerConfig` (déjà présent dans la Gateway) déclare un `RandomLoadBalancer`
+  qui choisit une instance **au hasard**.
+
+12 appels après la configuration Random (résultat obtenu) :
+
+```
+8082, 8082, 8092, 8092, 8092, 8082, 8092, 8092, 8082, 8082, 8082, 8082
+```
+
+| | Round Robin (défaut) | Random |
+|---|---|---|
+| Choix de l'instance | à tour de rôle | au hasard |
+| Ordre observé | 8082, 8092, 8082, 8092... | 8082, 8082, 8092, 8092, 8092... |
+| Répartition | parfaitement égale | égale en moyenne seulement |
+
+### Partie 4 - Documentation Swagger et tests Postman
+
+Le service utilise `springdoc-openapi-starter-webmvc-ui` (3.1.0, compatible Spring Boot 4),
+avec les annotations `@Tag`, `@Operation` et `@ApiResponse` dans `HelloController`.
+
+Dans la Gateway : route `USER-PROFILING-DOCS` (`/users/v3/api-docs` réécrit en `/v3/api-docs`)
+et entrée `springdoc.swagger-ui.urls[6]` = **User Profiling** dans le portail unifié.
+
+| Quoi | Lien |
+|---|---|
+| Swagger du service | http://localhost:8082/swagger-ui/index.html |
+| Doc OpenAPI via la Gateway | http://localhost:8089/users/v3/api-docs |
+| Swagger unifié (Gateway) | http://localhost:8089/swagger-ui.html, puis choisir **User Profiling** |
+
+**Postman :** collection `docs/UserProfiling-ApiGateway.postman_collection.json`
+(variable `gateway` = `http://localhost:8089`).
+
+| Requête | URL |
+|---|---|
+| Hello via Gateway | `{{gateway}}/api/users/hello` |
+| Documentation OpenAPI via Gateway | `{{gateway}}/users/v3/api-docs` |
+| Hello direct (sans Gateway) | `http://localhost:8082/api/users/hello` |
 
 ## Docker
 
