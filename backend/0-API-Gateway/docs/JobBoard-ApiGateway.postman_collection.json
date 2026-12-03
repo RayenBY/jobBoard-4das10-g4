@@ -190,12 +190,35 @@
           }
         }
       ]
+    },
+    {
+      "name": "Student Cards (MS1)",
+      "item": [
+        {
+          "name": "Hello",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/cards/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cards",
+                "hello"
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
     {
       "key": "gateway",
-      "value": "http://localhost:8080"
+      "value": "http://localhost:8089"
     }
   ]
 }
