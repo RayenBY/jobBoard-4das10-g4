@@ -234,3 +234,4 @@ et entree `springdoc.swagger-ui.urls[1]` = **Group Feedback** dans le portail un
 
 ![Postman](docs/p4-postman.png)
 *Postman : GET via la Gateway, 200 OK, reponse de l'instance 8096.*
+

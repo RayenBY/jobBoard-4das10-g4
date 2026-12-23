@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "gamification-service")
 public interface GamificationClient {
 
+    @GetMapping("/api/gamification/hello")
+    String hello();
+
     @GetMapping("/api/gamification/students/{studentId}")
     String findStudent(@PathVariable("studentId") Long studentId);
 }

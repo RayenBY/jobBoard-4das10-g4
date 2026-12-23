@@ -16,4 +16,9 @@ public class FeedbackService {
     public String getStudentProfile(Long studentId) {
         return gamificationClient.findStudent(studentId);
     }
+
+    // Appel synchrone de MS6 vers le hello de MS5
+    public String getGamificationHello() {
+        return gamificationClient.hello();
+    }
 }

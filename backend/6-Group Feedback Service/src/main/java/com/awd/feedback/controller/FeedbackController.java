@@ -16,6 +16,12 @@ public class FeedbackController {
         this.feedbackService = feedbackService;
     }
 
+    // Appel synchrone MS6 -> MS5 (hello)
+    @GetMapping(value = "/gamification/hello", produces = "text/plain;charset=UTF-8")
+    public String gamificationHello() {
+        return "Hello, je suis MS6 Group Feedback. Reponse de MS5 : " + feedbackService.getGamificationHello();
+    }
+
     // Le controller ne connait pas MS5 : il passe par le service
     @GetMapping(value = "/gamification/{studentId}", produces = "application/json")
     public String getStudentProfile(@PathVariable("studentId") Long studentId) {
