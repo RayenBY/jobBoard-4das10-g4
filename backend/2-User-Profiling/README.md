@@ -70,6 +70,17 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 |---------|-----|-------------|
 | GET | `/api/users/hello` | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
 | GET | `/api/users/cards/hello` | Appel synchrone (OpenFeign) : renvoie le hello de MS1 Student Cards |
+| POST | `/api/profiles` | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
+| GET | `/api/profiles/{id}` | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
+| GET | `/api/profiles?ids=1,2,3` | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
+| PUT | `/api/profiles/{id}` | Modifier un profil ; `accountId` ne change jamais (`200`, `400`, `404`) |
+| PUT | `/api/profiles/{id}/skills` | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
+| PUT | `/api/profiles/{id}/interests` | Remplacer les intérêts du profil (`200`, `400`, `404`) |
+| GET | `/api/skills` | Catalogue des compétences (`200`) |
+| POST | `/api/skills` | Ajouter une compétence au catalogue (`201`, `400`, `409`) |
+| GET | `/api/interests` | Catalogue des intérêts (`200`) |
+
+> `/api/skills` et `/api/interests` n'ont pas encore de route dans la Gateway commune : les appeler sur le port `8082`.
 
 ## Enregistrement dans Eureka (ce qui a été fait)
 
@@ -260,13 +271,15 @@ et entrée `springdoc.swagger-ui.urls[6]` = **User Profiling** dans le portail u
 | Swagger unifié (Gateway) | http://localhost:8089/swagger-ui.html, puis choisir **User Profiling** |
 
 **Postman :** collection `docs/UserProfiling-ApiGateway.postman_collection.json`
-(variable `gateway` = `http://localhost:8089`).
+(variables `gateway` = `http://localhost:8089` et `ms2` = `http://localhost:8082`).
 
 | Requête | URL |
 |---|---|
 | Hello via Gateway | `{{gateway}}/api/users/hello` |
 | Documentation OpenAPI via Gateway | `{{gateway}}/users/v3/api-docs` |
 | Hello direct (sans Gateway) | `http://localhost:8082/api/users/hello` |
+| Dossier *Profils* : création, consultation, modification, compétences, intérêts | `{{gateway}}/api/profiles...` |
+| Dossier *Catalogues* : compétences et intérêts | `{{ms2}}/api/skills`, `{{ms2}}/api/interests` |
 
 ## Atelier 3 - Communication synchrone (OpenFeign)
 
@@ -318,6 +331,49 @@ Avec Student Cards arrêté (résultat obtenu, HTTP 503) :
 Microservice Student Cards indisponible : Connection refused: getsockopt executing GET http://student-card-service/api/cards/hello
 ```
 
+## Profils, compétences et intérêts
+
+| Table | Contenu |
+|---|---|
+| `user_profile` | le profil, lié à un compte par `account_id` (unique, simple référence vers le service Auth) |
+| `skill`, `interest` | les catalogues, remplis automatiquement au premier démarrage |
+| `profile_skill` | compétence d'un profil, avec `level` (1 à 5) et `years_of_practice` |
+| `profile_interest` | intérêts d'un profil |
+
+Exemple : `POST /api/profiles`
+
+```json
+{"accountId":"11111111-1111-1111-1111-111111111111","firstName":"Lina","lastName":"Trabelsi",
+"email":"lina@example.com","academicLevel":"4eme annee","learningStyle":"VISUAL","weeklyHours":10}
+```
+
+`learningStyle` : `VISUAL`, `AUDITORY`, `READING_WRITING` ou `KINESTHETIC`.
+
+`PUT /api/profiles/1/skills` (la liste envoyée remplace l'ancienne) :
+
+```json
+{"skills":[{"skillId":1,"level":4,"yearsOfPractice":2},{"skillId":3,"level":3}]}
+```
+
+`PUT /api/profiles/1/interests` :
+
+```json
+{"interestIds":[1,3]}
+```
+
+Les erreurs sont renvoyées au format `ProblemDetail` par `exception/GlobalExceptionHandler`.
+
+> En attendant Keycloak, `accountId` est un UUID quelconque : l'existence du compte et les rôles ne sont pas vérifiés.
+
+## Tests
+
+15 tests, sans MySQL ni Eureka (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
+
+| Classe | Type |
+|---|---|
+| `service/ProfileServiceTest` | tests unitaires avec Mockito (4) |
+| `ProfileApiIntegrationTest` | tests d'intégration avec MockMvc et H2 (11) |
+
 ## Docker
 
 ```bash
@@ -329,17 +385,21 @@ docker build -t user-service .
 ```
 src/main/java/tn/esprit/jobboard/userservice/
 ├── UserServiceApplication.java
-├── config/       ProfileHealthIndicator
+├── config/       ProfileHealthIndicator, DataInitializer (catalogues)
 ├── client/       StudentCardClient
-├── controller/   HelloController
-├── dto/   entity/   repository/   service/   event/   exception/
+├── controller/   HelloController, ProfileController, SkillController, InterestController
+├── service/      ProfileService, SkillService, InterestService
+├── repository/   UserProfileRepository, SkillRepository, InterestRepository
+├── entity/       UserProfile, Skill, Interest, ProfileSkill, LearningStyle
+├── dto/          requêtes et réponses de l'API
+├── mapper/       ProfileMapper (entités <-> DTO)
+├── exception/    GlobalExceptionHandler et exceptions (400, 404, 409)
+├── event/        vide
 ```
-
-Les packages vides contiennent un `package-info.java` qui décrit ce qui y sera ajouté (d'après le diagramme de classes).
 
 ## Reste à faire
 
-- Entités `UserProfile`, `Interest`, `Skill`, `ProfileSkill`, enum `LearningStyle` (MySQL `user_db`).
-- Endpoints `/api/profiles` (création, consultation, mise à jour, liste par `ids`).
-- Vérification du compte auprès du service Auth avant la création d'un profil : reportée, à faire avec Keycloak.
+- Routes Gateway pour `/api/skills` et `/api/interests` (fichier commun à toute l'équipe).
+- Interface Next.js.
+- Vérification du compte auprès du service Auth et rôles (`401`, `403`) : reportés, à faire avec Keycloak.
 - Pas de RabbitMQ : MS2 ne publie ni ne consomme aucun événement dans la conception de l'équipe.

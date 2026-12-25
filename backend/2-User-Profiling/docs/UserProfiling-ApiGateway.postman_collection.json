@@ -71,12 +71,289 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Profils (via Gateway)",
+      "item": [
+        {
+          "name": "Creer un profil",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/profiles",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"11111111-1111-1111-1111-111111111111\",\n  \"firstName\": \"Lina\",\n  \"lastName\": \"Trabelsi\",\n  \"email\": \"lina@example.com\",\n  \"academicLevel\": \"4eme annee\",\n  \"learningStyle\": \"VISUAL\",\n  \"weeklyHours\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consulter le profil 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Profils par ids",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles?ids=1,2,3",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles"
+              ],
+              "query": [
+                {
+                  "key": "ids",
+                  "value": "1,2,3"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Modifier le profil 1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"11111111-1111-1111-1111-111111111111\",\n  \"firstName\": \"Lina\",\n  \"lastName\": \"Trabelsi\",\n  \"email\": \"lina@example.com\",\n  \"academicLevel\": \"4eme annee\",\n  \"learningStyle\": \"VISUAL\",\n  \"weeklyHours\": 15\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Competences du profil 1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1/skills",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1",
+                "skills"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skills\": [\n    {\n      \"skillId\": 1,\n      \"level\": 4,\n      \"yearsOfPractice\": 2\n    },\n    {\n      \"skillId\": 3,\n      \"level\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Interets du profil 1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1/interests",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1",
+                "interests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"interestIds\": [\n    1,\n    3\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Profil introuvable (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/999",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "999"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Catalogues (port 8082)",
+      "item": [
+        {
+          "name": "Liste des competences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ms2}}/api/skills",
+              "host": [
+                "{{ms2}}"
+              ],
+              "path": [
+                "api",
+                "skills"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ajouter une competence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{ms2}}/api/skills",
+              "host": [
+                "{{ms2}}"
+              ],
+              "path": [
+                "api",
+                "skills"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Docker\",\n  \"category\": \"DevOps\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Liste des interets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{ms2}}/api/interests",
+              "host": [
+                "{{ms2}}"
+              ],
+              "path": [
+                "api",
+                "interests"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [
     {
       "key": "gateway",
       "value": "http://localhost:8089"
+    },
+    {
+      "key": "ms2",
+      "value": "http://localhost:8082"
     }
   ]
 }
