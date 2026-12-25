@@ -69,6 +69,7 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | Méthode | URL | Description |
 |---------|-----|-------------|
 | GET | `/api/users/hello` | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
+| GET | `/api/users/cards/hello` | Appel synchrone (OpenFeign) : renvoie le hello de MS1 Student Cards |
 
 ## Enregistrement dans Eureka (ce qui a été fait)
 
@@ -85,7 +86,7 @@ par ce nom (`lb://USER-SERVICE`), sans adresse IP écrite en dur.
 
 ### 2. Classe principale
 
-Annotations `@EnableDiscoveryClient` (rôle de client Eureka) et `@EnableFeignClients` (appels OpenFeign vers MS1)
+Annotations `@EnableDiscoveryClient` (rôle de client Eureka) et `@EnableFeignClients` (appels OpenFeign vers MS1 Student Cards)
 sur `UserServiceApplication`.
 
 ### 3. `application.properties`
@@ -107,7 +108,7 @@ info.app.description=Microservice de gestion des profils, interets, competences 
 info.app.team=The Skill Weavers
 ```
 
-- `fetch-registry: true` : le service récupère la liste des services, nécessaire pour appeler `AUTH-SERVICE` avec OpenFeign.
+- `fetch-registry: true` : le service récupère la liste des services, nécessaire pour appeler `student-card-service` avec OpenFeign.
 - `healthcheck.enabled: true` : Eureka reçoit le statut réel calculé par `/actuator/health`
   (si MySQL tombe, le service passe `DOWN` dans Eureka et n'est plus proposé aux autres services).
 - `show-details: always` : `/actuator/health` affiche le détail des composants (`db`, `diskSpace`, `profile`…).
@@ -267,6 +268,56 @@ et entrée `springdoc.swagger-ui.urls[6]` = **User Profiling** dans le portail u
 | Documentation OpenAPI via Gateway | `{{gateway}}/users/v3/api-docs` |
 | Hello direct (sans Gateway) | `http://localhost:8082/api/users/hello` |
 
+## Atelier 3 - Communication synchrone (OpenFeign)
+
+MS2 (consommateur) appelle **MS1 Student Cards** (fournisseur) avec OpenFeign et attend sa réponse avant de répondre au client.
+
+```
+Client -> Gateway :8089 -> MS2 :8082 -> (OpenFeign + Eureka) -> Student Cards :8081
+```
+
+La Gateway sert d'entrée. Ensuite, MS2 trouve Student Cards par son **nom Eureka** et l'appelle directement, sans adresse ni port écrits en dur.
+
+| Élément | Où |
+|---|---|
+| Activation des clients Feign | `@EnableFeignClients` sur `UserServiceApplication` |
+| Client Feign | `client/StudentCardClient` : `student-card-service`, `GET /api/cards/hello` |
+| Endpoint | `controller/HelloController` : `GET /api/users/cards/hello` |
+| Logs des appels Feign | `application.properties` : `logger-level=basic` et niveau `DEBUG` sur le package `client` |
+
+### Test
+
+Ordre de lancement : **MySQL** → **Eureka** → **Student Cards** → **MS2** → **Gateway**.
+
+Ouvrir http://localhost:8089/api/users/cards/hello (résultat obtenu) :
+
+```json
+{"port":"8081","message":"Hello student cards service","timestamp":"2026-12-25T20:59:53.494799500","service":"student-card-service"}
+```
+
+Console de MS2 :
+
+```
+[StudentCardClient#hello] ---> GET http://student-card-service/api/cards/hello HTTP/1.1
+[StudentCardClient#hello] <--- HTTP/1.1 200 (167ms)
+```
+
+> Juste après le démarrage, une erreur 503 est possible : la liste des services est actualisée toutes les 30 secondes.
+
+### Gestion des erreurs
+
+| Cas | Réponse de MS2 |
+|---|---|
+| Student Cards répond 404 | `404` |
+| Réponse de Student Cards illisible | `502` |
+| Student Cards arrêté ou absent d'Eureka | `503` |
+
+Avec Student Cards arrêté (résultat obtenu, HTTP 503) :
+
+```
+Microservice Student Cards indisponible : Connection refused: getsockopt executing GET http://student-card-service/api/cards/hello
+```
+
 ## Docker
 
 ```bash
@@ -279,8 +330,9 @@ docker build -t user-service .
 src/main/java/tn/esprit/jobboard/userservice/
 ├── UserServiceApplication.java
 ├── config/       ProfileHealthIndicator
+├── client/       StudentCardClient
 ├── controller/   HelloController
-├── dto/   entity/   repository/   service/   client/   event/   exception/
+├── dto/   entity/   repository/   service/   event/   exception/
 ```
 
 Les packages vides contiennent un `package-info.java` qui décrit ce qui y sera ajouté (d'après le diagramme de classes).
@@ -289,5 +341,5 @@ Les packages vides contiennent un `package-info.java` qui décrit ce qui y sera 
 
 - Entités `UserProfile`, `Interest`, `Skill`, `ProfileSkill`, enum `LearningStyle` (MySQL `user_db`).
 - Endpoints `/api/profiles` (création, consultation, mise à jour, liste par `ids`).
-- Client OpenFeign vers MS1 : `GET /api/auth/users/{id}` (MS1 doit d'abord s'enregistrer dans Eureka).
+- Vérification du compte auprès du service Auth avant la création d'un profil : reportée, à faire avec Keycloak.
 - Pas de RabbitMQ : MS2 ne publie ni ne consomme aucun événement dans la conception de l'équipe.
