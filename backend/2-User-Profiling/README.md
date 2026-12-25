@@ -1,7 +1,7 @@
 # MS2 · User / Profiling Service (user-service)
 
 Gestion des profils des apprenants : informations de profil, intérêts, compétences et style d'apprentissage.
-Port `8082`. Accessible via la **Gateway commune** (port `8089`) : `/api/users/**` et `/api/profiles/**`.
+Port `8082`. Accessible via la **Gateway commune** (port `8089`) : `/api/users/**`, `/api/profiles/**`, `/api/skills/**` et `/api/interests/**`.
 
 Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serveur de découverte
 (voir le dossier `backend/0-Eureka-Server`) sous le nom `USER-SERVICE`, et expose sa santé via **Spring Boot Actuator**.
@@ -9,7 +9,7 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 | | |
 |---|---|
 | Nom Eureka | `USER-SERVICE` (`spring.application.name: user-service`) |
-| Routes Gateway | `/api/users/**`, `/api/profiles/**` |
+| Routes Gateway | `/api/users/**`, `/api/profiles/**`, `/api/skills/**`, `/api/interests/**` |
 | Base de données | MySQL `user_db` (créée automatiquement si elle n'existe pas) |
 | Port | `8082` (2e instance : `8092`) |
 | Stack | Java 17+, Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring Data JPA, Eureka client, Config client, OpenFeign, springdoc (Swagger) |
@@ -79,8 +79,6 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | GET | `/api/skills` | Catalogue des compétences (`200`) |
 | POST | `/api/skills` | Ajouter une compétence au catalogue (`201`, `400`, `409`) |
 | GET | `/api/interests` | Catalogue des intérêts (`200`) |
-
-> `/api/skills` et `/api/interests` n'ont pas encore de route dans la Gateway commune : les appeler sur le port `8082`.
 
 ## Enregistrement dans Eureka (ce qui a été fait)
 
@@ -203,7 +201,7 @@ Lignes ajoutées dans `0-API-Gateway/src/main/resources/application.properties` 
 ```properties
 spring.cloud.gateway.server.webflux.routes[12].id=USER-PROFILING
 spring.cloud.gateway.server.webflux.routes[12].uri=lb://user-service
-spring.cloud.gateway.server.webflux.routes[12].predicates[0]=Path=/api/users/**,/api/profiles/**
+spring.cloud.gateway.server.webflux.routes[12].predicates[0]=Path=/api/users/**,/api/profiles/**,/api/skills/**,/api/interests/**
 ```
 
 `lb://user-service` : la Gateway demande à **Eureka** où se trouvent les instances de `USER-SERVICE`,
@@ -399,7 +397,6 @@ src/main/java/tn/esprit/jobboard/userservice/
 
 ## Reste à faire
 
-- Routes Gateway pour `/api/skills` et `/api/interests` (fichier commun à toute l'équipe).
 - Interface Next.js.
 - Vérification du compte auprès du service Auth et rôles (`401`, `403`) : reportés, à faire avec Keycloak.
 - Pas de RabbitMQ : MS2 ne publie ni ne consomme aucun événement dans la conception de l'équipe.
