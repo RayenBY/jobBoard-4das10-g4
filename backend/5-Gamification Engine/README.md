@@ -50,6 +50,9 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | GET | `/api/gamification/leaderboard?limit=10` | Classement des etudiants (limit 1 a 100) |
 | GET | `/api/gamification/levels` · `/badges` · `/avatars` | Donnees de reference |
 | POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200`) |
+| POST | `/api/gamification/teams` | Creer une equipe `{groupId, name, emblem}` (id = groupId, 409 si existe) |
+| PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
+| GET | `/api/gamification/teams/{id}` · `/teams` | Consulter une equipe / lister les equipes |
 
 ```bash
 curl -X POST http://localhost:8085/api/gamification/points \
