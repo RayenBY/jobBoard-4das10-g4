@@ -1,4 +1,4 @@
 /**
- * Spring configuration classes (empty for now).
+ * Spring configuration classes and initial data.
  */
 package tn.esprit.jobboard.userservice.config;

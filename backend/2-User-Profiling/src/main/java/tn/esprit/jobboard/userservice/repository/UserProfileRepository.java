@@ -1,0 +1,13 @@
+package tn.esprit.jobboard.userservice.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import tn.esprit.jobboard.userservice.entity.UserProfile;
+
+import java.util.UUID;
+
+@Repository
+public interface UserProfileRepository extends JpaRepository<UserProfile, Long> {
+
+    boolean existsByAccountId(UUID accountId);
+}

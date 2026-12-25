@@ -1,0 +1,119 @@
+package tn.esprit.jobboard.userservice.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.jobboard.userservice.dto.ProfileInterestsRequest;
+import tn.esprit.jobboard.userservice.dto.ProfileRequest;
+import tn.esprit.jobboard.userservice.dto.ProfileResponse;
+import tn.esprit.jobboard.userservice.dto.ProfileSkillRequest;
+import tn.esprit.jobboard.userservice.dto.ProfileSkillsRequest;
+import tn.esprit.jobboard.userservice.entity.Interest;
+import tn.esprit.jobboard.userservice.entity.ProfileSkill;
+import tn.esprit.jobboard.userservice.entity.Skill;
+import tn.esprit.jobboard.userservice.entity.UserProfile;
+import tn.esprit.jobboard.userservice.exception.BadRequestException;
+import tn.esprit.jobboard.userservice.exception.ConflictException;
+import tn.esprit.jobboard.userservice.exception.ResourceNotFoundException;
+import tn.esprit.jobboard.userservice.mapper.ProfileMapper;
+import tn.esprit.jobboard.userservice.repository.InterestRepository;
+import tn.esprit.jobboard.userservice.repository.SkillRepository;
+import tn.esprit.jobboard.userservice.repository.UserProfileRepository;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@Transactional
+public class ProfileService {
+
+    private final UserProfileRepository profileRepository;
+    private final SkillRepository skillRepository;
+    private final InterestRepository interestRepository;
+
+    public ProfileService(UserProfileRepository profileRepository, SkillRepository skillRepository,
+                          InterestRepository interestRepository) {
+        this.profileRepository = profileRepository;
+        this.skillRepository = skillRepository;
+        this.interestRepository = interestRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProfileResponse> findAll() {
+        return profileRepository.findAll().stream().map(ProfileMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProfileResponse> findByIds(List<Long> ids) {
+        return profileRepository.findAllById(ids).stream().map(ProfileMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileResponse findById(Long id) {
+        return ProfileMapper.toResponse(getProfile(id));
+    }
+
+    public ProfileResponse create(ProfileRequest request) {
+        if (profileRepository.existsByAccountId(request.accountId())) {
+            throw new ConflictException("A profile for account " + request.accountId() + " already exists");
+        }
+        UserProfile saved = profileRepository.save(ProfileMapper.toEntity(request));
+        return ProfileMapper.toResponse(saved);
+    }
+
+    public ProfileResponse update(Long id, ProfileRequest request) {
+        UserProfile profile = getProfile(id);
+        ProfileMapper.updateEntity(profile, request);
+        return ProfileMapper.toResponse(profileRepository.saveAndFlush(profile));
+    }
+
+    /** The given list replaces the current one: other skills are removed from the profile. */
+    public ProfileResponse updateSkills(Long id, ProfileSkillsRequest request) {
+        UserProfile profile = getProfile(id);
+
+        Set<Long> skillIds = new HashSet<>();
+        for (ProfileSkillRequest item : request.skills()) {
+            if (!skillIds.add(item.skillId())) {
+                throw new BadRequestException("Skill " + item.skillId() + " is given more than once");
+            }
+        }
+
+        profile.getSkills().removeIf(current -> !skillIds.contains(current.getSkill().getId()));
+        for (ProfileSkillRequest item : request.skills()) {
+            ProfileSkill profileSkill = profile.getSkills().stream()
+                    .filter(current -> current.getSkill().getId().equals(item.skillId()))
+                    .findFirst()
+                    .orElseGet(() -> addSkill(profile, item.skillId()));
+            profileSkill.setLevel(item.level());
+            profileSkill.setYearsOfPractice(item.yearsOfPractice() == null ? 0 : item.yearsOfPractice());
+        }
+        return ProfileMapper.toResponse(profileRepository.saveAndFlush(profile));
+    }
+
+    /** The given list replaces the current one: other interests are removed from the profile. */
+    public ProfileResponse updateInterests(Long id, ProfileInterestsRequest request) {
+        UserProfile profile = getProfile(id);
+
+        Set<Interest> interests = new HashSet<>();
+        for (Long interestId : request.interestIds()) {
+            interests.add(interestRepository.findById(interestId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Interest", interestId)));
+        }
+        profile.getInterests().clear();
+        profile.getInterests().addAll(interests);
+        return ProfileMapper.toResponse(profileRepository.saveAndFlush(profile));
+    }
+
+    private ProfileSkill addSkill(UserProfile profile, Long skillId) {
+        Skill skill = skillRepository.findById(skillId)
+                .orElseThrow(() -> new ResourceNotFoundException("Skill", skillId));
+        ProfileSkill profileSkill = new ProfileSkill(profile, skill);
+        profile.getSkills().add(profileSkill);
+        return profileSkill;
+    }
+
+    private UserProfile getProfile(Long id) {
+        return profileRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Profile", id));
+    }
+}
