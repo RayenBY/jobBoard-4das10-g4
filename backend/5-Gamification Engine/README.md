@@ -52,7 +52,8 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200`) |
 | POST | `/api/gamification/teams` | Creer une equipe `{groupId, name, emblem}` (id = groupId, 409 si existe) |
 | PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
-| GET | `/api/gamification/teams/{id}` · `/teams` | Consulter une equipe / lister les equipes |
+| GET | `/api/gamification/teams/{id}` | Equipe + total de points, niveau, niveau suivant, points manquants, % de progression |
+| GET | `/api/gamification/teams` | Lister les equipes |
 | POST | `/api/gamification/points` | Champ optionnel `teamId` : rattache les points a une equipe (creee automatiquement si absente) |
 
 ```bash

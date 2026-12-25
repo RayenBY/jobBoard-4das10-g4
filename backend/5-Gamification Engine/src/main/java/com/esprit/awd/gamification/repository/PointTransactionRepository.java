@@ -4,6 +4,8 @@ import com.esprit.awd.gamification.model.PointTransaction;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
@@ -14,4 +16,8 @@ public interface PointTransactionRepository extends JpaRepository<PointTransacti
     Page<PointTransaction> findByStudentId(Long studentId, Pageable pageable);
 
     boolean existsByEventId(String eventId);
+
+    /** Somme des points (positifs et negatifs) rattaches a une equipe ; 0 si aucune transaction. */
+    @Query("select coalesce(sum(t.points), 0) from PointTransaction t where t.teamId = :teamId")
+    long sumPointsByTeamId(@Param("teamId") Long teamId);
 }

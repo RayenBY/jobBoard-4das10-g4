@@ -1,6 +1,7 @@
 package com.esprit.awd.gamification.controller;
 
 import com.esprit.awd.gamification.dto.TeamRequest;
+import com.esprit.awd.gamification.dto.TeamResponse;
 import com.esprit.awd.gamification.model.Team;
 import com.esprit.awd.gamification.service.TeamService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,10 +50,11 @@ public class TeamController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Consulter une equipe")
+    @Operation(summary = "Consulter une equipe",
+            description = "Renvoie aussi le total de points de l'equipe, son niveau et la jauge de progression.")
     @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
-    public Team get(@PathVariable Long id) {
-        return teamService.getTeam(id);
+    public TeamResponse get(@PathVariable Long id) {
+        return teamService.getTeamDetails(id);
     }
 
     @GetMapping
