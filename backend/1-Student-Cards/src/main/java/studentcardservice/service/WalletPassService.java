@@ -7,7 +7,10 @@ import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,10 +23,16 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -32,6 +41,7 @@ import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
@@ -41,9 +51,11 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-// Builds the .pkpass file: a zip with pass.json, icons, manifest.json and Apple's signature
+// Builds the .pkpass file: a zip with pass.json, images, manifest.json and Apple's signature
 @Service
 public class WalletPassService {
+
+    private static final Logger log = LoggerFactory.getLogger(WalletPassService.class);
 
     private final CardRepository cardRepository;
     private final JsonMapper jsonMapper;
@@ -80,7 +92,9 @@ public class WalletPassService {
         try {
             Map<String, byte[]> files = new LinkedHashMap<>();
             files.put("pass.json", jsonMapper.writeValueAsBytes(passJson(card)));
-            Color color = color(card.getProgram().getBackgroundColor(), "#1F2937");
+            addLogo(files);
+            addPhoto(files, card.getPhotoUrl());
+            Color color = Color.decode("#C8102E");
             files.put("icon.png", icon(29, color));
             files.put("icon@2x.png", icon(58, color));
             files.put("icon@3x.png", icon(87, color));
@@ -110,10 +124,9 @@ public class WalletPassService {
         pass.put("serialNumber", card.getSerialNumber());
         pass.put("organizationName", organizationName);
         pass.put("description", "Student card");
-        pass.put("logoText", program.getName());
-        pass.put("backgroundColor", rgb(color(program.getBackgroundColor(), "#1F2937")));
-        pass.put("foregroundColor", rgb(color(program.getForegroundColor(), "#FFFFFF")));
-        pass.put("labelColor", rgb(color(program.getForegroundColor(), "#FFFFFF")));
+        pass.put("backgroundColor", rgb(color(program.getBackgroundColor(), "#FFFFFF")));
+        pass.put("foregroundColor", rgb(color(program.getForegroundColor(), "#111111")));
+        pass.put("labelColor", rgb(Color.decode("#C8102E")));
         pass.put("voided", card.getStatus() != CardStatus.ACTIVE);
         if (card.getExpiresAt() != null) {
             pass.put("expirationDate", card.getExpiresAt().plusDays(1)
@@ -168,7 +181,61 @@ public class WalletPassService {
         }
     }
 
-    // A plain square in the program colour, until you have a real logo
+    // Logo at the top of the card (Apple allows up to 160 x 50 points)
+    private void addLogo(Map<String, byte[]> files) throws IOException {
+        try (InputStream in = new ClassPathResource("wallet/logo.png").getInputStream()) {
+            BufferedImage logo = ImageIO.read(in);
+            files.put("logo.png", resize(logo, 160, 50));
+            files.put("logo@2x.png", resize(logo, 320, 100));
+        }
+    }
+
+    // Student photo on the right of the card. Without a readable photo, the card is still created
+    private void addPhoto(Map<String, byte[]> files, String photoUrl) {
+        if (photoUrl == null || !(photoUrl.startsWith("http://") || photoUrl.startsWith("https://"))) {
+            return;
+        }
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(3))
+                    .followRedirects(HttpClient.Redirect.NORMAL)
+                    .build();
+            HttpRequest request = HttpRequest.newBuilder(URI.create(photoUrl))
+                    .timeout(Duration.ofSeconds(5))
+                    .build();
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream in = response.body()) {
+                // read at most 5 MB
+                byte[] bytes = in.readNBytes(5 * 1024 * 1024);
+                BufferedImage photo = ImageIO.read(new ByteArrayInputStream(bytes));
+                if (response.statusCode() == 200 && photo != null) {
+                    files.put("thumbnail.png", resize(photo, 90, 90));
+                    files.put("thumbnail@2x.png", resize(photo, 180, 180));
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | IllegalArgumentException e) {
+            log.warn("Could not load the photo {}: {}", photoUrl, e.toString());
+        }
+    }
+
+    // Shrinks an image to fit in the box, keeping its proportions
+    private static byte[] resize(BufferedImage source, int maxWidth, int maxHeight) throws IOException {
+        double scale = Math.min(1.0, Math.min(
+                (double) maxWidth / source.getWidth(), (double) maxHeight / source.getHeight()));
+        int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        BufferedImage target = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = target.createGraphics();
+        graphics.drawImage(source.getScaledInstance(width, height, Image.SCALE_SMOOTH), 0, 0, null);
+        graphics.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(target, "png", out);
+        return out.toByteArray();
+    }
+
+    // The small icon iOS shows in notifications
     private static byte[] icon(int size, Color color) throws IOException {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
