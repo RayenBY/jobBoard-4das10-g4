@@ -16,12 +16,14 @@ import com.esprit.awd.gamification.model.Level;
 import com.esprit.awd.gamification.model.PointTransaction;
 import com.esprit.awd.gamification.model.StudentBadge;
 import com.esprit.awd.gamification.model.StudentGamification;
+import com.esprit.awd.gamification.model.Team;
 import com.esprit.awd.gamification.repository.AvatarRepository;
 import com.esprit.awd.gamification.repository.BadgeRepository;
 import com.esprit.awd.gamification.repository.LevelRepository;
 import com.esprit.awd.gamification.repository.PointTransactionRepository;
 import com.esprit.awd.gamification.repository.StudentBadgeRepository;
 import com.esprit.awd.gamification.repository.StudentGamificationRepository;
+import com.esprit.awd.gamification.repository.TeamRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -52,19 +54,22 @@ public class GamificationService {
     private final BadgeRepository badgeRepository;
     private final StudentBadgeRepository studentBadgeRepository;
     private final AvatarRepository avatarRepository;
+    private final TeamRepository teamRepository;
 
     public GamificationService(StudentGamificationRepository studentRepository,
                                PointTransactionRepository transactionRepository,
                                LevelRepository levelRepository,
                                BadgeRepository badgeRepository,
                                StudentBadgeRepository studentBadgeRepository,
-                               AvatarRepository avatarRepository) {
+                               AvatarRepository avatarRepository,
+                               TeamRepository teamRepository) {
         this.studentRepository = studentRepository;
         this.transactionRepository = transactionRepository;
         this.levelRepository = levelRepository;
         this.badgeRepository = badgeRepository;
         this.studentBadgeRepository = studentBadgeRepository;
         this.avatarRepository = avatarRepository;
+        this.teamRepository = teamRepository;
     }
 
     /**
@@ -77,6 +82,10 @@ public class GamificationService {
     public StudentProfileResponse addPoints(AddPointsRequest request) {
         if (request.points() == 0) {
             throw new InvalidRequestException("points : doit etre different de 0");
+        }
+        Long teamId = request.teamId();
+        if (teamId != null && teamId <= 0) {
+            throw new InvalidRequestException("teamId : doit etre strictement positif");
         }
 
         String eventId = normalize(request.eventId());
@@ -93,8 +102,11 @@ public class GamificationService {
                     + " points et le retrait demande est de " + (-request.points()));
         }
 
+        if (teamId != null && !teamRepository.existsById(teamId)) {
+            teamRepository.save(new Team(teamId, "Equipe " + teamId, null));
+        }
         transactionRepository.save(new PointTransaction(
-                request.studentId(), request.points(), request.reason(), eventId));
+                request.studentId(), request.points(), request.reason(), eventId, teamId));
 
         student.setTotalPoints(newTotal);
         levelRepository.findFirstByRequiredPointsLessThanEqualOrderByRequiredPointsDesc(newTotal)

@@ -32,6 +32,9 @@ public class PointTransaction {
     @Column(nullable = false)
     private Instant createdAt;
 
+    // Equipe (groupId) a laquelle la transaction est rattachee, ou null.
+    private Long teamId;
+
     public PointTransaction() {
     }
 
@@ -43,6 +46,14 @@ public class PointTransaction {
         this.eventId = (eventId == null || eventId.isBlank()) ? null : eventId;
         this.createdAt = Instant.now();
     }
+
+    public PointTransaction(Long studentId, int points, String reason, String eventId, Long teamId) {
+        this(studentId, points, reason, eventId);
+        this.teamId = teamId;
+    }
+
+    public Long getTeamId() { return teamId; }
+    public void setTeamId(Long teamId) { this.teamId = teamId; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

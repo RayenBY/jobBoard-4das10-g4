@@ -62,7 +62,7 @@ public class GamificationController {
             description = "points > 0 : attribution ; points < 0 : retrait (refusé si le total devient négatif). "
                     + "Un même eventId n'est appliqué qu'une seule fois.")
     @ApiResponse(responseCode = "200", description = "Points mis à jour, profil renvoyé")
-    @ApiResponse(responseCode = "400", description = "Requête invalide (studentId manquant, points = 0)", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Requête invalide (studentId manquant, points = 0, teamId <= 0)", content = @Content)
     @ApiResponse(responseCode = "409", description = "Retrait supérieur au total de points", content = @Content)
     @PostMapping("/points")
     public StudentProfileResponse addPoints(@Valid @RequestBody AddPointsRequest request) {

@@ -53,6 +53,7 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | POST | `/api/gamification/teams` | Creer une equipe `{groupId, name, emblem}` (id = groupId, 409 si existe) |
 | PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
 | GET | `/api/gamification/teams/{id}` · `/teams` | Consulter une equipe / lister les equipes |
+| POST | `/api/gamification/points` | Champ optionnel `teamId` : rattache les points a une equipe (creee automatiquement si absente) |
 
 ```bash
 curl -X POST http://localhost:8085/api/gamification/points \
