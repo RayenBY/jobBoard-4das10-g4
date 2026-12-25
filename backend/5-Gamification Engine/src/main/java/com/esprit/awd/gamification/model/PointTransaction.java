@@ -26,6 +26,7 @@ public class PointTransaction {
     private String reason;
 
     // Identifiant de l'evenement RabbitMQ d'origine (sert a eviter d'attribuer deux fois les memes points).
+    @Column(unique = true)
     private String eventId;
 
     @Column(nullable = false)
@@ -38,7 +39,8 @@ public class PointTransaction {
         this.studentId = studentId;
         this.points = points;
         this.reason = reason;
-        this.eventId = eventId;
+        // Un eventId vide est traite comme absent (la contrainte d'unicite ne doit pas bloquer les "").
+        this.eventId = (eventId == null || eventId.isBlank()) ? null : eventId;
         this.createdAt = Instant.now();
     }
 

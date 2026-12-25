@@ -39,12 +39,17 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | Methode | URL | Description |
 |---------|-----|-------------|
 | GET | `/api/gamification/hello` | Test : renvoie "Hello gamification service" |
-| POST | `/api/gamification/points` | Ajouter des points `{studentId, points, reason, eventId}` |
-| GET | `/api/gamification/students/{studentId}` | Points, niveau, badges, avatar |
-| GET | `/api/gamification/students/{studentId}/transactions` | Historique des points |
-| PUT | `/api/gamification/students/{studentId}/avatar/{avatarId}` | Choisir un avatar (si assez de points) |
-| GET | `/api/gamification/leaderboard` | Top 10 |
+| POST | `/api/gamification/points` | Ajouter (`points` > 0) ou retirer (`points` < 0) des points `{studentId, points, reason, eventId}` |
+| GET | `/api/gamification/students/{studentId}` | Profil complet : points, niveau, badges, avatar |
+| GET | `/api/gamification/students/{studentId}/points` | Total de points |
+| GET | `/api/gamification/students/{studentId}/level` | Niveau actuel, niveau suivant, % de progression |
+| GET | `/api/gamification/students/{studentId}/badges` | Badges obtenus (avec la date) |
+| GET | `/api/gamification/students/{studentId}/transactions?page=0&size=20` | Historique pagine (size 1 a 100) |
+| PUT | `/api/gamification/students/{studentId}/avatar` | Choisir un avatar, corps `{"avatarId": 2}` (si assez de points) |
+| PUT | `/api/gamification/students/{studentId}/avatar/{avatarId}` | Ancienne URL, conservee pour compatibilite |
+| GET | `/api/gamification/leaderboard?limit=10` | Classement des etudiants (limit 1 a 100) |
 | GET | `/api/gamification/levels` · `/badges` · `/avatars` | Donnees de reference |
+| POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200`) |
 
 ```bash
 curl -X POST http://localhost:8085/api/gamification/points \
@@ -57,8 +62,11 @@ curl http://localhost:8085/api/gamification/students/1
 ## Regles
 
 - Niveau = le plus haut `Level` dont `requiredPoints` <= total de points.
-- Badge : condition au format `POINTS>=N`, attribue automatiquement.
-- `eventId` : un meme evenement n'est applique qu'une seule fois (utile pour RabbitMQ).
+- Badge : condition au format `POINTS>=N`, attribue automatiquement. A la creation d'un badge, les etudiants qui remplissent deja la condition le recoivent.
+- Retrait de points : `points` negatif. Refuse (409) si le total devient negatif ; `points = 0` est refuse (400). Les badges deja obtenus sont conserves.
+- `eventId` : un meme evenement n'est applique qu'une seule fois (utile pour RabbitMQ). Garanti aussi par une contrainte d'unicite en base ; un `eventId` vide est traite comme absent.
+- Un badge ne peut etre attribue qu'une fois a un etudiant (contrainte d'unicite `studentId` + `badgeId`).
+- Codes d'erreur : 400 (requete invalide), 404 (etudiant ou avatar introuvable), 409 (conflit : points insuffisants, badge existant).
 
 ## Enregistrement dans Eureka (ce qui a ete fait)
 

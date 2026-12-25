@@ -6,11 +6,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
 @Entity
-@Table(name = "student_badge")
+@Table(name = "student_badge",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"student_id", "badge_id"}))
 public class StudentBadge {
 
     @Id
@@ -18,11 +20,11 @@ public class StudentBadge {
     private Long id;
 
     // Logical reference to the student in the User Service (not a foreign key).
-    @Column(nullable = false)
+    @Column(name = "student_id", nullable = false)
     private Long studentId;
 
     // Refers to Badge.id
-    @Column(nullable = false)
+    @Column(name = "badge_id", nullable = false)
     private Long badgeId;
 
     @Column(nullable = false)

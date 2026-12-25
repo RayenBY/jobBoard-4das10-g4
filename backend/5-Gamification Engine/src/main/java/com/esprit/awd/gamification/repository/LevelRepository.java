@@ -9,4 +9,7 @@ public interface LevelRepository extends JpaRepository<Level, Long> {
 
     /** Le niveau le plus eleve dont le seuil est atteint avec ce nombre de points. */
     Optional<Level> findFirstByRequiredPointsLessThanEqualOrderByRequiredPointsDesc(int points);
+
+    /** Le niveau juste au-dessus d'un seuil (le plus proche). */
+    Optional<Level> findFirstByRequiredPointsGreaterThanOrderByRequiredPointsAsc(int points);
 }
