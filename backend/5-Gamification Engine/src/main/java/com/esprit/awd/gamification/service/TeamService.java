@@ -1,6 +1,8 @@
 package com.esprit.awd.gamification.service;
 
 import com.esprit.awd.gamification.dto.LevelProgress;
+import com.esprit.awd.gamification.dto.TeamContributionEntry;
+import com.esprit.awd.gamification.dto.TeamContributionsResponse;
 import com.esprit.awd.gamification.dto.TeamLeaderboardEntry;
 import com.esprit.awd.gamification.dto.TeamRequest;
 import com.esprit.awd.gamification.dto.TeamResponse;
@@ -92,6 +94,25 @@ public class TeamService {
             return new TeamLeaderboardEntry(i + 1, t.getId(), t.getName(), t.getEmblem(), total,
                     level == null ? null : level.getName());
         }).toList();
+    }
+
+    /**
+     * Repartition des contributions par membre : points nets de chaque etudiant dans l'equipe
+     * (un net negatif compte pour 0) et part en % du total de l'equipe.
+     */
+    @Transactional(readOnly = true)
+    public TeamContributionsResponse getContributions(Long teamId) {
+        getTeam(teamId);
+        List<long[]> rows = transactionRepository.sumPointsByStudentForTeam(teamId).stream()
+                .map(r -> new long[] {((Number) r[0]).longValue(), Math.max(0L, ((Number) r[1]).longValue())})
+                .sorted((a, b) -> a[1] != b[1] ? Long.compare(b[1], a[1]) : Long.compare(a[0], b[0]))
+                .toList();
+        long total = rows.stream().mapToLong(r -> r[1]).sum();
+        List<TeamContributionEntry> members = rows.stream()
+                .map(r -> new TeamContributionEntry(r[0], (int) r[1],
+                        total == 0 ? 0 : (int) Math.round(r[1] * 100.0 / total)))
+                .toList();
+        return new TeamContributionsResponse(teamId, (int) Math.min(Integer.MAX_VALUE, total), members);
     }
 
     @Transactional(readOnly = true)

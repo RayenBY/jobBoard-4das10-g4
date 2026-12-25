@@ -1,5 +1,6 @@
 package com.esprit.awd.gamification.controller;
 
+import com.esprit.awd.gamification.dto.TeamContributionsResponse;
 import com.esprit.awd.gamification.dto.TeamLeaderboardEntry;
 import com.esprit.awd.gamification.dto.TeamRequest;
 import com.esprit.awd.gamification.dto.TeamResponse;
@@ -65,6 +66,14 @@ public class TeamController {
     @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
     public TeamResponse get(@PathVariable Long id) {
         return teamService.getTeamDetails(id);
+    }
+
+    @GetMapping("/{id}/contributions")
+    @Operation(summary = "Repartition des contributions des membres",
+            description = "Points de chaque etudiant dans l'equipe et part en % du total (retraits deduits, minimum 0).")
+    @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
+    public TeamContributionsResponse contributions(@PathVariable Long id) {
+        return teamService.getContributions(id);
     }
 
     @GetMapping

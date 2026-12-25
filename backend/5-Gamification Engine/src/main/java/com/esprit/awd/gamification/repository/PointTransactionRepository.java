@@ -21,6 +21,10 @@ public interface PointTransactionRepository extends JpaRepository<PointTransacti
     @Query("select t.teamId, sum(t.points) from PointTransaction t where t.teamId is not null group by t.teamId")
     List<Object[]> sumPointsGroupedByTeam();
 
+    /** Pour une equipe : [studentId, somme des points de cet etudiant dans l'equipe]. */
+    @Query("select t.studentId, sum(t.points) from PointTransaction t where t.teamId = :teamId group by t.studentId")
+    List<Object[]> sumPointsByStudentForTeam(@Param("teamId") Long teamId);
+
     /** Somme des points (positifs et negatifs) rattaches a une equipe ; 0 si aucune transaction. */
     @Query("select coalesce(sum(t.points), 0) from PointTransaction t where t.teamId = :teamId")
     long sumPointsByTeamId(@Param("teamId") Long teamId);
