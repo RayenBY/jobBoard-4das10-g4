@@ -88,38 +88,23 @@ par ce nom (`lb://USER-SERVICE`), sans adresse IP écrite en dur.
 Annotations `@EnableDiscoveryClient` (rôle de client Eureka) et `@EnableFeignClients` (appels OpenFeign vers MS1)
 sur `UserServiceApplication`.
 
-### 3. `application.yml`
+### 3. `application.properties`
 
-```yaml
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
-    register-with-eureka: true
-    fetch-registry: true
-    healthcheck:
-      enabled: true
-  instance:
-    prefer-ip-address: true
+```properties
+eureka.client.service-url.defaultZone=${EUREKA_URL:http://localhost:8761/eureka}
+eureka.client.register-with-eureka=true
+eureka.client.fetch-registry=true
+eureka.client.healthcheck.enabled=true
+eureka.instance.prefer-ip-address=true
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,loggers
-  endpoint:
-    health:
-      show-details: always
-  info:
-    env:
-      enabled: true
+management.endpoints.web.exposure.include=health,info,metrics,loggers
+management.endpoint.health.show-details=always
+management.info.env.enabled=true
 
-info:
-  app:
-    name: User / Profiling
-    version: 1.0.0
-    description: Microservice de gestion des profils, interets, competences et styles d'apprentissage
-    team: The Skill Weavers
+info.app.name=User / Profiling
+info.app.version=1.0.0
+info.app.description=Microservice de gestion des profils, interets, competences et styles d'apprentissage
+info.app.team=The Skill Weavers
 ```
 
 - `fetch-registry: true` : le service récupère la liste des services, nécessaire pour appeler `AUTH-SERVICE` avec OpenFeign.
