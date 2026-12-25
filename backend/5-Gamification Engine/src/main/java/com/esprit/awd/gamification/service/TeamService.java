@@ -1,6 +1,7 @@
 package com.esprit.awd.gamification.service;
 
 import com.esprit.awd.gamification.dto.LevelProgress;
+import com.esprit.awd.gamification.dto.TeamLeaderboardEntry;
 import com.esprit.awd.gamification.dto.TeamRequest;
 import com.esprit.awd.gamification.dto.TeamResponse;
 import com.esprit.awd.gamification.exception.InvalidRequestException;
@@ -10,7 +11,11 @@ import com.esprit.awd.gamification.repository.TeamRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.NoSuchElementException;
 
 @Service
@@ -62,6 +67,31 @@ public class TeamService {
         LevelProgress progress = gamificationService.computeProgress(total);
         return new TeamResponse(team.getId(), team.getName(), team.getEmblem(), total,
                 progress.level(), progress.nextLevel(), progress.pointsToNextLevel(), progress.progressPercent());
+    }
+
+    /** Classement des equipes par total de points (egalite : plus petit id d'abord). Equipes a 0 point incluses. */
+    @Transactional(readOnly = true)
+    public List<TeamLeaderboardEntry> getLeaderboard(int limit) {
+        if (limit < 1 || limit > GamificationService.MAX_PAGE_SIZE) {
+            throw new InvalidRequestException("limit : doit etre compris entre 1 et " + GamificationService.MAX_PAGE_SIZE);
+        }
+        Map<Long, Integer> totals = new HashMap<>();
+        for (Object[] row : transactionRepository.sumPointsGroupedByTeam()) {
+            long sum = ((Number) row[1]).longValue();
+            totals.put(((Number) row[0]).longValue(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, sum)));
+        }
+        List<Team> ranked = teamRepository.findAll().stream()
+                .sorted(Comparator.comparing((Team t) -> totals.getOrDefault(t.getId(), 0)).reversed()
+                        .thenComparing(Team::getId))
+                .limit(limit)
+                .toList();
+        return IntStream.range(0, ranked.size()).mapToObj(i -> {
+            Team t = ranked.get(i);
+            int total = totals.getOrDefault(t.getId(), 0);
+            var level = gamificationService.computeProgress(total).level();
+            return new TeamLeaderboardEntry(i + 1, t.getId(), t.getName(), t.getEmblem(), total,
+                    level == null ? null : level.getName());
+        }).toList();
     }
 
     @Transactional(readOnly = true)

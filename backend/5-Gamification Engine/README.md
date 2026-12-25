@@ -54,6 +54,7 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
 | GET | `/api/gamification/teams/{id}` | Equipe + total de points, niveau, niveau suivant, points manquants, % de progression |
 | GET | `/api/gamification/teams` | Lister les equipes |
+| GET | `/api/gamification/teams/leaderboard?limit=10` | Classement des equipes par points (limit 1 a 100) |
 | POST | `/api/gamification/points` | Champ optionnel `teamId` : rattache les points a une equipe (creee automatiquement si absente) |
 
 ```bash

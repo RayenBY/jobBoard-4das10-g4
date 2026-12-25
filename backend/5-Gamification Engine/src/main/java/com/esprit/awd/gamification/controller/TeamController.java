@@ -1,5 +1,6 @@
 package com.esprit.awd.gamification.controller;
 
+import com.esprit.awd.gamification.dto.TeamLeaderboardEntry;
 import com.esprit.awd.gamification.dto.TeamRequest;
 import com.esprit.awd.gamification.dto.TeamResponse;
 import com.esprit.awd.gamification.model.Team;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,6 +49,14 @@ public class TeamController {
     @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
     public Team update(@PathVariable Long id, @Valid @RequestBody TeamRequest request) {
         return teamService.updateTeam(id, request);
+    }
+
+    @GetMapping("/leaderboard")
+    @Operation(summary = "Classement des equipes",
+            description = "Equipes triees par total de points. Parametre limit : 1 a 100, 10 par defaut.")
+    @ApiResponse(responseCode = "400", description = "limit hors de 1..100", content = @Content)
+    public List<TeamLeaderboardEntry> leaderboard(@RequestParam(defaultValue = "10") int limit) {
+        return teamService.getLeaderboard(limit);
     }
 
     @GetMapping("/{id}")

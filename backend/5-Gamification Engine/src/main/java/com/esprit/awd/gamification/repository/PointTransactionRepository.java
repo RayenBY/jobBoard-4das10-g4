@@ -17,6 +17,10 @@ public interface PointTransactionRepository extends JpaRepository<PointTransacti
 
     boolean existsByEventId(String eventId);
 
+    /** Pour chaque equipe ayant des transactions : [teamId, somme des points]. */
+    @Query("select t.teamId, sum(t.points) from PointTransaction t where t.teamId is not null group by t.teamId")
+    List<Object[]> sumPointsGroupedByTeam();
+
     /** Somme des points (positifs et negatifs) rattaches a une equipe ; 0 si aucune transaction. */
     @Query("select coalesce(sum(t.points), 0) from PointTransaction t where t.teamId = :teamId")
     long sumPointsByTeamId(@Param("teamId") Long teamId);
