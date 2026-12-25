@@ -2,6 +2,9 @@ server:
   port: ${SERVER_PORT:8081}
 
 spring:
+  config:
+    # the .p12 password is in this file, which Git ignores
+    import: "optional:file:C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/secret.properties"
   application:
     name: student-card-service   # registered in Eureka as STUDENT-CARD-SERVICE
   datasource:
@@ -26,6 +29,14 @@ eureka:
       enabled: true
   instance:
     prefer-ip-address: true
+
+wallet:
+  p12-path: C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/pass.p12
+  p12-password: ""   # the real one comes from secret.properties
+  wwdr-path: C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/AppleWWDRCAG4.cer
+  pass-type-id: pass.tn.studentcard
+  team-id: 6P365U8VY3
+  organization-name: Student Cards
 
 management:
   endpoints:

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.Map;
-
+import studentcardservice.client.UserClient;
 @RestController
 @RequestMapping("/api/cards")
 @Tag(name = "Student Cards", description = "Student and teacher cards, QR code and Apple Wallet")
@@ -30,5 +30,16 @@ public class HelloController {
                 "port", port,
                 "timestamp", LocalDateTime.now().toString()
         );
+    }
+    private final UserClient userClient;
+
+    public HelloController(UserClient userClient) {
+        this.userClient = userClient;
+    }
+
+    @Operation(summary = "Test: call the profile service through Feign")
+    @GetMapping("/test-user-service")
+    public String testUserService() {
+        return userClient.hello();
     }
 }

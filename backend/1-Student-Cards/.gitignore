@@ -3,3 +3,5 @@ target/
 *.iml
 .vscode/
 HELP.md
+apple cert/
+projectgoals.md
