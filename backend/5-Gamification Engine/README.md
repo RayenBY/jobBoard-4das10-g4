@@ -41,6 +41,7 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | GET | `/api/gamification/hello` | Test : renvoie "Hello gamification service" |
 | POST | `/api/gamification/points` | Ajouter (`points` > 0) ou retirer (`points` < 0) des points `{studentId, points, reason, eventId}` |
 | POST | `/api/gamification/actions` | Enregistrer une action `{studentId, actionType, teamId, eventId, points}` : points par defaut selon le type (PROFILE_COMPLETED 20, FIRST_CONTRIBUTION 30, ON_TIME_DELIVERABLE 50, PEER_HELP 15, REGULARITY 10), `eventId` deja traite ignore, `PROFILE_COMPLETED` et `FIRST_CONTRIBUTION` une seule fois (409 sinon) |
+| GET | `/api/gamification/students/{studentId}/user-profile` | Etudiant = identite de MS2 (OpenFeign) + points, niveau, badges de MS5 ; 404 si inconnu de MS2, 503 si MS2 arrete, 502 si reponse illisible |
 | GET | `/api/gamification/students/{studentId}` | Profil complet : points, niveau, badges, avatar |
 | GET | `/api/gamification/students/{studentId}/points` | Total de points |
 | GET | `/api/gamification/students/{studentId}/level` | Niveau actuel, niveau suivant, % de progression |
@@ -135,3 +136,15 @@ Chaque instance a sa propre base H2 en memoire, donc ses propres donnees.
 
 - Listener RabbitMQ pour l'evenement `CourseCompleted` (queue `gamification.queue`, cle `course.completed`) :
   il devra appeler `GamificationService.addPoints(...)` avec l'`eventId` de l'evenement.
+
+## Communication synchrone avec MS2 (OpenFeign, Atelier 3)
+
+MS5 est **consommateur** : il appelle `user-service` (MS2, nom Eureka `USER-SERVICE`) sans URL ni port ecrits en dur.
+
+- `client/UserClient` : `@FeignClient(name = "user-service")` + `GET /api/profiles/{id}` ; DTO `UserProfile`.
+- `@EnableFeignClients` sur `GamificationServiceApplication`, dependance `spring-cloud-starter-openfeign`.
+- Endpoint : `GET /api/gamification/students/{studentId}/user-profile` (identite MS2 + gamification MS5). L'`studentId` de MS5 est l'`id` du profil MS2.
+- Erreurs : `FeignException.NotFound` -> 404, `RetryableException` ou statut 503 -> 503, `DecodeException` -> 502.
+- Chaque appel Feign s'affiche dans la console (`---> GET http://user-service/api/profiles/1`).
+
+Test manuel : demarrer MySQL (XAMPP), Eureka, MS2 puis MS5 ; creer un profil dans MS2 (`POST /api/profiles`), ajouter des points a cet id dans MS5, puis appeler l'endpoint ci-dessus.

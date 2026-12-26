@@ -1,5 +1,8 @@
 package com.esprit.awd.gamification.exception;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,5 +52,39 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", "Corps de requete invalide ou valeur inconnue"));
+    }
+
+    // ---- Communication synchrone avec les autres microservices (OpenFeign) ----
+
+    /** Le service distant a repondu 404 (ex. profil inconnu dans user-service). */
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<Map<String, String>> remoteNotFound(FeignException.NotFound ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", "Ressource introuvable dans le microservice distant"));
+    }
+
+    /** Service arrete (connexion refusee) : 503. */
+    @ExceptionHandler(RetryableException.class)
+    public ResponseEntity<Map<String, String>> remoteUnavailable(RetryableException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "Microservice distant indisponible"));
+    }
+
+    /** Reponse du service distant illisible pour le DTO : 502. */
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<Map<String, String>> remoteUnreadable(DecodeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of("error", "Reponse illisible du microservice distant"));
+    }
+
+    /** Autres erreurs Feign : 503 si absent d'Eureka (aucune instance), sinon 502. */
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<Map<String, String>> remoteError(FeignException ex) {
+        if (ex.status() == 503) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Microservice distant indisponible"));
+        }
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of("error", "Erreur du microservice distant (statut " + ex.status() + ")"));
     }
 }
