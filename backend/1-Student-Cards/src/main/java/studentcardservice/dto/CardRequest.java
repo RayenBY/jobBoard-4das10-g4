@@ -7,12 +7,10 @@ import studentcardservice.entity.CardStatus;
 
 import java.time.LocalDate;
 
-// What the client sends to create or update a card
+// What the client sends. Name and photo come from User Profiling, not from the client
 public record CardRequest(
         @NotBlank @Size(max = 64) String userId,
         @NotBlank @Size(max = 32) String cardNumber,
-        @NotBlank String fullName,
-        @Size(max = 500) String photoUrl,
         CardStatus status,
         LocalDate expiresAt,
         @NotNull Long programId

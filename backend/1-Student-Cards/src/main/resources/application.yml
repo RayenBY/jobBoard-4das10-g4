@@ -5,6 +5,13 @@ spring:
   config:
     # the .p12 password is in this file, which Git ignores
     import: "optional:file:C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/secret.properties"
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
   application:
     name: student-card-service   # registered in Eureka as STUDENT-CARD-SERVICE
   datasource:
@@ -29,6 +36,10 @@ eureka:
       enabled: true
   instance:
     prefer-ip-address: true
+
+# Where to find User Profiling. Empty = ask Eureka
+user-service:
+  url:
 
 wallet:
   p12-path: C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/pass.p12
