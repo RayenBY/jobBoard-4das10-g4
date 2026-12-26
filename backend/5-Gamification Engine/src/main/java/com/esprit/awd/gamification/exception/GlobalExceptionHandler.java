@@ -3,6 +3,7 @@ package com.esprit.awd.gamification.exception;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -42,5 +43,11 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("Requete invalide");
         return ResponseEntity.badRequest().body(Map.of("error", message));
+    }
+
+    /** Corps JSON illisible ou valeur d'enumeration inconnue (ex. actionType invalide). */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Corps de requete invalide ou valeur inconnue"));
     }
 }
