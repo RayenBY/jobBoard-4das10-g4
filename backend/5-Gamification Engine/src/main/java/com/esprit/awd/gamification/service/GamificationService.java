@@ -10,6 +10,7 @@ import com.esprit.awd.gamification.dto.PointsResponse;
 import com.esprit.awd.gamification.dto.StudentLevelResponse;
 import com.esprit.awd.gamification.dto.StudentProfileResponse;
 import com.esprit.awd.gamification.exception.InvalidRequestException;
+import com.esprit.awd.gamification.model.ActionType;
 import com.esprit.awd.gamification.model.Avatar;
 import com.esprit.awd.gamification.model.Badge;
 import com.esprit.awd.gamification.model.Level;
@@ -17,6 +18,7 @@ import com.esprit.awd.gamification.model.PointTransaction;
 import com.esprit.awd.gamification.model.StudentBadge;
 import com.esprit.awd.gamification.model.StudentGamification;
 import com.esprit.awd.gamification.model.Team;
+import com.esprit.awd.gamification.repository.ActionRecordRepository;
 import com.esprit.awd.gamification.repository.AvatarRepository;
 import com.esprit.awd.gamification.repository.BadgeRepository;
 import com.esprit.awd.gamification.repository.LevelRepository;
@@ -42,6 +44,10 @@ import java.util.stream.Collectors;
 @Service
 public class GamificationService {
 
+    /** Condition sur les actions : "ACTION:PEER_HELP>=3" (au moins 3 actions de ce type). */
+    private static final Pattern ACTION_CONDITION =
+            Pattern.compile("^\\s*ACTION:([A-Z_]+)\\s*>=\\s*(\\d+)\\s*$");
+
     /** Format de condition supporte pour un badge : "POINTS>=50". */
     private static final Pattern POINTS_CONDITION = Pattern.compile("^\\s*POINTS\\s*>=\\s*(\\d+)\\s*$");
 
@@ -55,6 +61,7 @@ public class GamificationService {
     private final StudentBadgeRepository studentBadgeRepository;
     private final AvatarRepository avatarRepository;
     private final TeamRepository teamRepository;
+    private final ActionRecordRepository actionRecordRepository;
 
     public GamificationService(StudentGamificationRepository studentRepository,
                                PointTransactionRepository transactionRepository,
@@ -62,7 +69,8 @@ public class GamificationService {
                                BadgeRepository badgeRepository,
                                StudentBadgeRepository studentBadgeRepository,
                                AvatarRepository avatarRepository,
-                               TeamRepository teamRepository) {
+                               TeamRepository teamRepository,
+                               ActionRecordRepository actionRecordRepository) {
         this.studentRepository = studentRepository;
         this.transactionRepository = transactionRepository;
         this.levelRepository = levelRepository;
@@ -70,6 +78,7 @@ public class GamificationService {
         this.studentBadgeRepository = studentBadgeRepository;
         this.avatarRepository = avatarRepository;
         this.teamRepository = teamRepository;
+        this.actionRecordRepository = actionRecordRepository;
     }
 
     /**
@@ -210,7 +219,8 @@ public class GamificationService {
 
         if (!isValidCondition(condition)) {
             throw new InvalidRequestException(
-                    "condition : format invalide, attendu \"POINTS>=N\" (ex. POINTS>=200)");
+                    "condition : format invalide, attendu \"POINTS>=N\" (ex. POINTS>=200) "
+                            + "ou \"ACTION:TYPE>=N\" (ex. ACTION:PEER_HELP>=3), N >= 1 pour une action");
         }
         if (badgeRepository.existsByNameIgnoreCase(name)) {
             throw new IllegalStateException("Un badge nomme \"" + name + "\" existe deja");
@@ -259,17 +269,47 @@ public class GamificationService {
 
     private void awardBadges(StudentGamification student) {
         for (Badge badge : badgeRepository.findAll()) {
-            Integer threshold = parsePointsThreshold(badge.getCondition());
-            if (threshold != null
-                    && student.getTotalPoints() >= threshold
+            if (isSatisfied(badge.getCondition(), student)
                     && !studentBadgeRepository.existsByStudentIdAndBadgeId(student.getStudentId(), badge.getId())) {
                 studentBadgeRepository.save(new StudentBadge(student.getStudentId(), badge.getId()));
             }
         }
     }
 
+    /** Vrai si la condition (POINTS>=N ou ACTION:TYPE>=N) est remplie par l'etudiant. */
+    private boolean isSatisfied(String condition, StudentGamification student) {
+        Integer threshold = parsePointsThreshold(condition);
+        if (threshold != null) {
+            return student.getTotalPoints() >= threshold;
+        }
+        Matcher m = matchAction(condition);
+        if (m == null) {
+            return false;
+        }
+        ActionType type = ActionType.valueOf(m.group(1));
+        long required = Long.parseLong(m.group(2));
+        return actionRecordRepository.countByStudentIdAndActionType(student.getStudentId(), type) >= required;
+    }
+
     private boolean isValidCondition(String condition) {
-        return parsePointsThreshold(condition) != null;
+        return parsePointsThreshold(condition) != null || matchAction(condition) != null;
+    }
+
+    /** Matcher d'une condition ACTION valide (type connu, N >= 1), sinon null. */
+    private Matcher matchAction(String condition) {
+        if (condition == null) {
+            return null;
+        }
+        Matcher m = ACTION_CONDITION.matcher(condition);
+        if (!m.matches()) {
+            return null;
+        }
+        try {
+            ActionType.valueOf(m.group(1));
+            return Long.parseLong(m.group(2)) >= 1 ? m : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private Integer parsePointsThreshold(String condition) {

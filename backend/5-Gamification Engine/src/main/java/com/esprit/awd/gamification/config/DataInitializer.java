@@ -28,6 +28,11 @@ public class DataInitializer {
                 badges.save(new Badge("Explorer", "Atteindre 50 points", "POINTS>=50"));
                 badges.save(new Badge("Champion", "Atteindre 100 points", "POINTS>=100"));
                 badges.save(new Badge("Legend", "Atteindre 500 points", "POINTS>=500"));
+                badges.save(new Badge("Profil complet", "Completer son profil", "ACTION:PROFILE_COMPLETED>=1"));
+                badges.save(new Badge("Premiere contribution", "Realiser sa premiere contribution", "ACTION:FIRST_CONTRIBUTION>=1"));
+                badges.save(new Badge("Toujours a l'heure", "Rendre 3 livrables a temps", "ACTION:ON_TIME_DELIVERABLE>=3"));
+                badges.save(new Badge("Esprit d'entraide", "Aider 3 camarades", "ACTION:PEER_HELP>=3"));
+                badges.save(new Badge("Regularite", "Etre actif 5 fois", "ACTION:REGULARITY>=5"));
             }
             if (avatars.count() == 0) {
                 avatars.save(new Avatar("Default", "/avatars/default.png", 0));

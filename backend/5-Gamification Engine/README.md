@@ -1,0 +1,137 @@
+# Gamification Service (MS5)
+
+Points, niveaux, badges et avatars des etudiants. Route Gateway : `/api/gamification/**` — port `8085`.
+
+Ce service est un **client Eureka** : il s'enregistre au demarrage dans le serveur de decouverte
+(voir le dossier `backend/0-Eureka-Server`) sous le nom `GAMIFICATION-SERVICE`, et expose sa sante via **Spring Boot Actuator**.
+
+## Liens utiles (service lance en local)
+
+| Quoi | Lien |
+|------|------|
+| Swagger (documentation de l'API) | http://localhost:8085/swagger-ui/index.html |
+| **Dashboard Eureka** (le service doit apparaitre `UP`) | http://localhost:8761 |
+| **Sante du service** (Actuator) | http://localhost:8085/actuator/health |
+| Informations du service (Actuator) | http://localhost:8085/actuator/info |
+| Metriques (Actuator) | http://localhost:8085/actuator/metrics |
+| 2e instance (port 8095) : sante | http://localhost:8095/actuator/health |
+
+## Lancer en local
+
+Ordre important : **1) le serveur Eureka, 2) le service**.
+
+1. Lancer le serveur Eureka (voir `backend/0-Eureka-Server/README.md`), disponible sur http://localhost:8761.
+2. Lancer le service :
+
+```bash
+./mvnw spring-boot:run        # Linux / Mac
+mvnw.cmd spring-boot:run      # Windows
+```
+
+Le service demarre sur http://localhost:8085 avec une base **H2 en memoire** (rien a installer).
+Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut sont recrees a chaque demarrage.
+
+> Si Eureka n'est pas lance, le service demarre quand meme mais affiche des erreurs de connexion
+> a `localhost:8761` dans la console, et n'apparait pas dans le dashboard.
+
+## Endpoints
+
+| Methode | URL | Description |
+|---------|-----|-------------|
+| GET | `/api/gamification/hello` | Test : renvoie "Hello gamification service" |
+| POST | `/api/gamification/points` | Ajouter (`points` > 0) ou retirer (`points` < 0) des points `{studentId, points, reason, eventId}` |
+| POST | `/api/gamification/actions` | Enregistrer une action `{studentId, actionType, teamId, eventId, points}` : points par defaut selon le type (PROFILE_COMPLETED 20, FIRST_CONTRIBUTION 30, ON_TIME_DELIVERABLE 50, PEER_HELP 15, REGULARITY 10), `eventId` deja traite ignore, `PROFILE_COMPLETED` et `FIRST_CONTRIBUTION` une seule fois (409 sinon) |
+| GET | `/api/gamification/students/{studentId}` | Profil complet : points, niveau, badges, avatar |
+| GET | `/api/gamification/students/{studentId}/points` | Total de points |
+| GET | `/api/gamification/students/{studentId}/level` | Niveau actuel, niveau suivant, % de progression |
+| GET | `/api/gamification/students/{studentId}/badges` | Badges obtenus (avec la date) |
+| GET | `/api/gamification/students/{studentId}/transactions?page=0&size=20` | Historique pagine (size 1 a 100) |
+| PUT | `/api/gamification/students/{studentId}/avatar` | Choisir un avatar, corps `{"avatarId": 2}` (si assez de points) |
+| PUT | `/api/gamification/students/{studentId}/avatar/{avatarId}` | Ancienne URL, conservee pour compatibilite |
+| GET | `/api/gamification/leaderboard?limit=10` | Classement des etudiants (limit 1 a 100) |
+| GET | `/api/gamification/levels` · `/badges` · `/avatars` | Donnees de reference |
+| POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200` ou `ACTION:PEER_HELP>=3`) |
+| POST | `/api/gamification/teams` | Creer une equipe `{groupId, name, emblem}` (id = groupId, 409 si existe) |
+| PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
+| GET | `/api/gamification/teams/{id}` | Equipe + total de points, niveau, niveau suivant, points manquants, % de progression |
+| GET | `/api/gamification/teams` | Lister les equipes |
+| GET | `/api/gamification/teams/{id}/contributions` | Points et % de chaque membre dans l'equipe |
+| GET | `/api/gamification/teams/leaderboard?limit=10` | Classement des equipes par points (limit 1 a 100) |
+| POST | `/api/gamification/points` | Champ optionnel `teamId` : rattache les points a une equipe (creee automatiquement si absente) |
+
+```bash
+curl -X POST http://localhost:8085/api/gamification/points \
+  -H "Content-Type: application/json" \
+  -d '{"studentId": 1, "points": 120, "reason": "COURSE_COMPLETED", "eventId": "evt-1"}'
+
+curl http://localhost:8085/api/gamification/students/1
+```
+
+## Regles
+
+- Niveau = le plus haut `Level` dont `requiredPoints` <= total de points.
+- Badge : condition `POINTS>=N` (total de points) ou `ACTION:TYPE>=N` (au moins N actions du type, N >= 1), attribue automatiquement. Badges d'actions par defaut : Profil complet, Premiere contribution, Toujours a l'heure (3 livrables), Esprit d'entraide (3 aides), Regularite (5). A la creation d'un badge, les etudiants qui remplissent deja la condition le recoivent.
+- Retrait de points : `points` negatif. Refuse (409) si le total devient negatif ; `points = 0` est refuse (400). Les badges deja obtenus sont conserves.
+- `eventId` : un meme evenement n'est applique qu'une seule fois (utile pour RabbitMQ). Garanti aussi par une contrainte d'unicite en base ; un `eventId` vide est traite comme absent.
+- Un badge ne peut etre attribue qu'une fois a un etudiant (contrainte d'unicite `studentId` + `badgeId`).
+- Codes d'erreur : 400 (requete invalide), 404 (etudiant ou avatar introuvable), 409 (conflit : points insuffisants, badge existant).
+
+## Enregistrement dans Eureka (ce qui a ete fait)
+
+Le service est devenu un **client Eureka** : il s'enregistre sous son nom logique
+(`spring.application.name=gamification-service`, affiche `GAMIFICATION-SERVICE` dans Eureka),
+envoie un heartbeat toutes les 30 secondes, et les autres services peuvent le retrouver par ce nom,
+sans adresse IP ecrite en dur.
+
+### 1. `pom.xml`
+
+- Propriete `spring-cloud.version` = `2025.1.3` (version de Spring Cloud compatible avec Spring Boot 4.0.x / 4.1.x ;
+  l'atelier cite `2025.0.0`, qui est pour Spring Boot 3.5).
+- Dependances ajoutees : `spring-cloud-starter-netflix-eureka-client` et `spring-boot-starter-actuator`.
+- Bloc `dependencyManagement` important le BOM `spring-cloud-dependencies`.
+
+### 2. `application.properties`
+
+```properties
+# Eureka
+eureka.client.service-url.defaultZone=http://localhost:8761/eureka
+eureka.client.register-with-eureka=true
+eureka.client.fetch-registry=true
+eureka.instance.prefer-ip-address=true
+eureka.client.healthcheck.enabled=true
+
+# Actuator
+management.endpoints.web.exposure.include=health,info,metrics
+management.endpoint.health.show-details=always
+management.info.env.enabled=true
+info.app.name=Gamification
+info.app.version=1.0.0
+```
+
+- `eureka.client.healthcheck.enabled=true` : Eureka recoit le statut reel calcule par `/actuator/health`
+  (si un composant tombe, le service passe `DOWN` dans Eureka et n'est plus propose aux autres services).
+- `management.endpoint.health.show-details=always` : `/actuator/health` affiche le detail des composants.
+
+### 3. Verification
+
+1. Lancer Eureka puis le service, attendre environ 30 secondes, **recharger** http://localhost:8761
+   (la page ne se rafraichit pas toute seule) : `GAMIFICATION-SERVICE` apparait avec le statut **UP**.
+2. Ouvrir http://localhost:8085/actuator/health : `"status":"UP"` avec les composants
+   `db` (H2), `diskSpace`, `discoveryComposite` (dont `eureka`), `livenessState`, `readinessState`, `ping`...
+3. Le composant `discoveryComposite` > `eureka` indique `"GAMIFICATION-SERVICE": 2` quand deux instances tournent.
+
+### 4. Lancer une 2e instance (montee en charge)
+
+- **IntelliJ** : Run > Edit Configurations, dupliquer la configuration de `GamificationServiceApplication`
+  (Copy Configuration), puis Modify options > Add VM options et saisir `-Dserver.port=8095`.
+- **Ligne de commande** : `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8095`
+
+Resultat attendu dans le dashboard : `GAMIFICATION-SERVICE` avec **2 instances** (ports 8085 et 8095), toutes deux `UP`.
+Chaque instance a sa propre base H2 en memoire, donc ses propres donnees.
+
+![Dashboard Eureka](docs/eureka-dashboard.png)
+
+## Reste a faire
+
+- Listener RabbitMQ pour l'evenement `CourseCompleted` (queue `gamification.queue`, cle `course.completed`) :
+  il devra appeler `GamificationService.addPoints(...)` avec l'`eventId` de l'evenement.
