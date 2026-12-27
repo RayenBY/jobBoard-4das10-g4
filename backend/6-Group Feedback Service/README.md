@@ -13,7 +13,7 @@ Ce service est un **client Eureka** : il s'enregistre au demarrage dans le serve
 
 | Quoi | Lien |
 |------|------|
-| Test du service | http://localhost:8086/hello |
+| Test du service | http://localhost:8086/api/feedback/hello |
 | Page d'accueil | http://localhost:8086 |
 | **Dashboard Eureka** (le service doit apparaitre `UP`) | http://localhost:8761 |
 | **Sante du service** (Actuator) | http://localhost:8086/actuator/health |
@@ -21,15 +21,16 @@ Ce service est un **client Eureka** : il s'enregistre au demarrage dans le serve
 | Metriques (Actuator) | http://localhost:8086/actuator/metrics |
 | Requetes HTTP traitees (Actuator) | http://localhost:8086/actuator/metrics/http.server.requests |
 | Niveaux de logs (Actuator) | http://localhost:8086/actuator/loggers |
-| 2e instance (port 8096) : test | http://localhost:8096/hello |
+| 2e instance (port 8096) : test | http://localhost:8096/api/feedback/hello |
 | 2e instance (port 8096) : sante | http://localhost:8096/actuator/health |
 
 ## Lancer en local
 
-Ordre important : **1) le serveur Eureka, 2) le service**.
+Ordre important : **1) le serveur Eureka, 2) RabbitMQ, 3) le service**.
 
 1. Lancer le serveur Eureka (voir `backend/0-Eureka-Server/README.md`), disponible sur http://localhost:8761.
-2. Lancer le service, depuis le dossier `backend/0-Eureka-Server` (on utilise son Maven Wrapper) :
+2. Lancer RabbitMQ (voir l'atelier RabbitMQ), disponible sur http://localhost:15672 (guest / guest).
+3. Lancer le service, depuis le dossier `backend/0-Eureka-Server` (on utilise son Maven Wrapper) :
 
 ```bash
 $env:JAVA_HOME="C:\Program Files\Java\jdk-17"
@@ -38,6 +39,7 @@ $env:JAVA_HOME="C:\Program Files\Java\jdk-17"
 
 > Si Eureka n'est pas lance, le service demarre quand meme mais affiche des erreurs de connexion
 > a `localhost:8761` dans la console, et n'apparait pas dans le dashboard.
+> Si RabbitMQ n'est pas lance, le service demarre mais le message de fin de sondage n'est pas publie (il est seulement journalise).
 
 **Eureka sur un autre PC** : definir `EUREKA_URL` avant le lancement, sans modifier aucun fichier :
 
@@ -47,9 +49,44 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 
 ## Endpoints
 
+### Sondages (`/api/feedback/surveys`)
+
 | Methode | URL | Description |
 |---------|-----|-------------|
-| GET | `/hello` | Test : renvoie "Hello, je suis le microservice 6 : Group Feedback" |
+| GET | `/api/feedback/surveys` | Liste des sondages |
+| GET | `/api/feedback/surveys/{id}` | Un sondage |
+| POST | `/api/feedback/surveys` | Creer un sondage (201) |
+| PUT | `/api/feedback/surveys/{id}` | Modifier un sondage ; `active=false` le clot et publie `feedback.survey.completed` |
+| DELETE | `/api/feedback/surveys/{id}` | Supprimer un sondage (204) |
+
+### Reponses anonymes (`/api/feedback/surveys/{surveyId}/responses`)
+
+| Methode | URL | Description |
+|---------|-----|-------------|
+| POST | `/api/feedback/surveys/{surveyId}/responses` | Repondre au sondage (201) ; refuse si le sondage est clos (409) |
+| GET | `/api/feedback/surveys/{surveyId}/responses` | Toutes les reponses du sondage |
+| GET | `/api/feedback/surveys/{surveyId}/responses/{responseId}` | Une reponse |
+| PUT | `/api/feedback/surveys/{surveyId}/responses/{responseId}` | Moderer une reponse (score et commentaire) |
+| DELETE | `/api/feedback/surveys/{surveyId}/responses/{responseId}` | Supprimer une reponse (204) |
+| GET | `/api/feedback/surveys/{surveyId}/stats` | Nombre de reponses et moyenne des scores |
+
+### Suivi des groupes (`/api/feedback/groups`)
+
+| Methode | URL | Description |
+|---------|-----|-------------|
+| GET | `/api/feedback/groups` | Liste des groupes suivis |
+| GET | `/api/feedback/groups/{id}` | Un groupe suivi |
+| POST | `/api/feedback/groups` | Creer un suivi (201) ; 409 si le groupe existe deja |
+| PUT | `/api/feedback/groups/{id}` | Modifier l'etat (`SAIN`, `A_SURVEILLER`, `EN_DIFFICULTE`) et la note |
+| DELETE | `/api/feedback/groups/{id}` | Supprimer un suivi (204) |
+
+### Communication synchrone et test
+
+| Methode | URL | Description |
+|---------|-----|-------------|
+| GET | `/api/feedback/hello` | Test du service |
+| GET | `/api/feedback/gamification/hello` | Appel de MS5 par son nom Eureka |
+| GET | `/api/feedback/gamification/{studentId}` | Profil de gamification d'un etudiant (404 si absent, 503 si MS5 est arrete) |
 
 ## Enregistrement dans Eureka (ce qui a ete fait)
 
@@ -61,7 +98,7 @@ sans adresse IP ecrite en dur.
 ### 1. `pom.xml`
 
 - Propriete `spring-cloud.version` = `2023.0.3` (version de Spring Cloud compatible avec Spring Boot 3.3.x).
-- Dependances : `spring-cloud-starter-netflix-eureka-client` et `spring-boot-starter-actuator`.
+- Dependances : `spring-cloud-starter-netflix-eureka-client`, `spring-boot-starter-actuator`, `spring-boot-starter-amqp`.
 - Bloc `dependencyManagement` important le BOM `spring-cloud-dependencies`.
 
 ### 2. Classe principale
@@ -113,6 +150,30 @@ Resultat attendu dans le dashboard : `GROUP-FEEDBACK-SERVICE` avec **2 instances
 
 ![Dashboard Eureka](docs/eureka-dashboard.png)
 
+## Communication synchrone (OpenFeign)
+
+MS6 appelle **MS5 Gamification** par son nom Eureka, sans adresse en dur :
+- `GET /api/feedback/gamification/hello` : appel `GET /api/gamification/hello` de MS5.
+- `GET /api/feedback/gamification/{studentId}` : profil de gamification d'un etudiant.
+
+Si MS5 est arrete : **503** `Service distant indisponible`. Si le profil est absent : **404**.
+
+## Communication asynchrone (RabbitMQ)
+
+| Sens | Evenement | Exchange | Routing key | Partenaire |
+|---|---|---|---|---|
+| Publie | `feedback.survey.completed` | `platform.events` | `feedback.survey.completed` | MS5 Gamification |
+| Publie (prevu) | `feedback.group.health` | `platform.events` | `feedback.group.health` | MS4 ML Clustering |
+| Consomme (prevu) | `session.scheduled` | `platform.events` | `session.scheduled` | MS7 Scheduling |
+| Consomme (prevu) | `account.deleted` | `platform.events` | `account.deleted` | MS1 Auth |
+
+Quand un sondage passe de actif a clos, MS6 publie un message JSON contenant `eventId`, `surveyId`,
+`groupName`, `responseCount` et `averageScore`. Le message ne contient **aucun identifiant d'etudiant**.
+Les points de gamification sont donc attribues au groupe, pas a une personne.
+
+Test : une file `test-feedback-survey` liee a `platform.events` avec la routing key `feedback.survey.completed`
+permet de verifier le message dans l'interface RabbitMQ (http://localhost:15672).
+
 ## Observabilite avec Actuator
 
 - **HealthIndicator personnalise** : la classe `FeedbackHealthIndicator` ajoute un composant `feedback`
@@ -124,16 +185,17 @@ Resultat attendu dans le dashboard : `GROUP-FEEDBACK-SERVICE` avec **2 instances
 "description":"Microservice de sondages anonymes et de suivi des groupes","team":"Equipe SKILLOM"}}
 ```
 
-- **`/actuator/metrics/http.server.requests`** : apres plusieurs appels a `/hello`, la mesure `COUNT`
+- **`/actuator/metrics/http.server.requests`** : apres plusieurs appels a `/api/feedback/hello`, la mesure `COUNT`
   donne le nombre de requetes traitees et `MAX` la duree de la plus lente.
   `?tag=status:200` ne compte que les requetes reussies.
 
 ## Reste a faire
 
-- Sondages, reponses anonymes, etat de sante des groupes et suivis (base MySQL `feedback_db`).
+- Consommateur `feedback.survey.completed` dans MS5 (Yessmine).
+- Publication de `feedback.group.health` vers MS4 et MS3.
+- Consommation de `session.scheduled` (MS7) et `account.deleted` (MS1).
 - Appels REST vers MS3 Course/Group et MS2 Profiling (OpenFeign).
-- RabbitMQ : consommer `session.scheduled` (MS7) et `account.deleted` (MS1),
-  publier `feedback.survey.completed` (MS5) et `feedback.group.health` (MS4).
+- Base MySQL `feedback_db` (pour l'instant H2 en memoire).
 
 ## Atelier API Gateway
 
@@ -234,4 +296,3 @@ et entree `springdoc.swagger-ui.urls[1]` = **Group Feedback** dans le portail un
 
 ![Postman](docs/p4-postman.png)
 *Postman : GET via la Gateway, 200 OK, reponse de l'instance 8096.*
-
