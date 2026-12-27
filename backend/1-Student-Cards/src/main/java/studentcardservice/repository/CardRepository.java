@@ -16,6 +16,7 @@ public interface CardRepository extends JpaRepository<Card, Long> {
 
     // Spring writes these queries from the method names
     boolean existsByUserId(String userId);
+    Optional<Card> findByUserId(String userId);
 
     boolean existsByCardNumber(String cardNumber);
 

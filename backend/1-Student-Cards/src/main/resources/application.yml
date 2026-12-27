@@ -12,8 +12,13 @@ spring:
           default:
             connect-timeout: 3000
             read-timeout: 5000
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true   # try a few times, then drop the message
   application:
-    name: student-card-service   # registered in Eureka as STUDENT-CARD-SERVICE
+    name: student-card-service  # registered in Eureka as STUDENT-CARD-SERVICE
   datasource:
     url: "jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:student_card_db}?createDatabaseIfNotExist=true"
     username: ${DB_USER:root}
@@ -57,3 +62,6 @@ management:
   endpoint:
     health:
       show-details: always
+  health:
+    rabbit:
+      enabled: false   # a stopped RabbitMQ must not mark the service DOWN in Eureka
