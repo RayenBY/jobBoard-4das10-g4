@@ -4,6 +4,8 @@ import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -35,5 +37,11 @@ public class RabbitMQConfig {
     @Bean
     public Binding courseCompletedBinding(Queue gamificationQueue, TopicExchange platformEvents) {
         return BindingBuilder.bind(gamificationQueue).to(platformEvents).with(COURSE_COMPLETED_KEY);
+    }
+
+    /** Lit le corps JSON des messages (meme convertisseur que Student Cards). */
+    @Bean
+    public MessageConverter jsonMessageConverter() {
+        return new JacksonJsonMessageConverter();
     }
 }

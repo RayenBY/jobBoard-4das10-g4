@@ -154,7 +154,8 @@ Test manuel : demarrer MySQL (XAMPP), Eureka, MS2 puis MS5 ; creer un profil dan
 MS5 est **consommateur** : il ecoute `gamification.queue` (declaree par MS5, durable), liee a l'exchange `platform.events` avec la cle `course.completed` (evenement `CourseCompleted` de MS3).
 
 - `config/RabbitMQConfig` : queue, exchange topic `platform.events` et liaison.
-- `consumer/CourseCompletedConsumer` : `@RabbitListener` sur la queue ; version atelier = affiche le message dans la console.
+- `consumer/CourseCompletedConsumer` : `@RabbitListener` sur la queue ; lit le JSON `CourseCompleted` et attribue des points (`gamification.course-completed-points`, 50 par defaut, raison `COURSE_COMPLETED`), ce qui met a jour niveau et badges. Un `eventId` deja traite est ignore ; un message incomplet est rejete sans etre rejoue ; 3 essais en cas d'erreur technique.
+- `event/CourseCompletedEvent` : `{ "eventId": "c1", "studentId": 1, "courseId": 10, "teamId": 4 }` (`teamId` optionnel). Test manuel : publier avec la propriete `content_type = application/json`.
 - Connexion : `spring.rabbitmq.*` (variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
 - Les tests (`mvnw test`) n'ont pas besoin de RabbitMQ.
 
