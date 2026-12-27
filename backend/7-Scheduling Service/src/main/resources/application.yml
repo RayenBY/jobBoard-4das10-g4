@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: scheduling-service   # utilisé par la gateway : lb://scheduling-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            logger-level: basic
+
+logging:
+  level:
+    tn.esprit.scheduling.feignClient: DEBUG
 
 eureka:
   client:
