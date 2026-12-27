@@ -1,4 +1,4 @@
 /**
- * Tests: ProfileServiceTest (unit) and ProfileApiIntegrationTest (whole service with H2).
+ * Tests: ProfileServiceTest (unit), ProfileApiIntegrationTest and ProfileUpdatedEventTest (whole service with H2).
  */
 package tn.esprit.jobboard.userservice;

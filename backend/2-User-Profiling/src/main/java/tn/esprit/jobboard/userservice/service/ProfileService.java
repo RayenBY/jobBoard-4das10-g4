@@ -1,5 +1,6 @@
 package tn.esprit.jobboard.userservice.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.jobboard.userservice.dto.ProfileInterestsRequest;
@@ -11,6 +12,7 @@ import tn.esprit.jobboard.userservice.entity.Interest;
 import tn.esprit.jobboard.userservice.entity.ProfileSkill;
 import tn.esprit.jobboard.userservice.entity.Skill;
 import tn.esprit.jobboard.userservice.entity.UserProfile;
+import tn.esprit.jobboard.userservice.event.ProfileUpdatedEvent;
 import tn.esprit.jobboard.userservice.exception.BadRequestException;
 import tn.esprit.jobboard.userservice.exception.ConflictException;
 import tn.esprit.jobboard.userservice.exception.ResourceNotFoundException;
@@ -22,6 +24,7 @@ import tn.esprit.jobboard.userservice.repository.UserProfileRepository;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -30,12 +33,14 @@ public class ProfileService {
     private final UserProfileRepository profileRepository;
     private final SkillRepository skillRepository;
     private final InterestRepository interestRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProfileService(UserProfileRepository profileRepository, SkillRepository skillRepository,
-                          InterestRepository interestRepository) {
+                          InterestRepository interestRepository, ApplicationEventPublisher eventPublisher) {
         this.profileRepository = profileRepository;
         this.skillRepository = skillRepository;
         this.interestRepository = interestRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +69,11 @@ public class ProfileService {
     public ProfileResponse update(Long id, ProfileRequest request) {
         UserProfile profile = getProfile(id);
         ProfileMapper.updateEntity(profile, request);
-        return ProfileMapper.toResponse(profileRepository.saveAndFlush(profile));
+        UserProfile saved = profileRepository.saveAndFlush(profile);
+        // Sent to RabbitMQ by ProfileEventPublisher, once the transaction is committed
+        eventPublisher.publishEvent(new ProfileUpdatedEvent(UUID.randomUUID().toString(), saved.getId(),
+                saved.getFirstName(), saved.getLastName(), saved.getAvatarUrl()));
+        return ProfileMapper.toResponse(saved);
     }
 
     /** The given list replaces the current one: other skills are removed from the profile. */

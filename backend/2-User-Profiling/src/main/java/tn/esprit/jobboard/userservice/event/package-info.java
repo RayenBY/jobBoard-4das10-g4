@@ -1,4 +1,4 @@
 /**
- * RabbitMQ events (none agreed yet for MS2; see README).
+ * RabbitMQ events: publishes profile.updated, consumed by Student Cards.
  */
 package tn.esprit.jobboard.userservice.event;

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import tn.esprit.jobboard.userservice.dto.ProfileRequest;
 import tn.esprit.jobboard.userservice.dto.ProfileSkillRequest;
 import tn.esprit.jobboard.userservice.dto.ProfileSkillsRequest;
@@ -38,6 +39,8 @@ class ProfileServiceTest {
     private SkillRepository skillRepository;
     @Mock
     private InterestRepository interestRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
     @InjectMocks
     private ProfileService profileService;
 
