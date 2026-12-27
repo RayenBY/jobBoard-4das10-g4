@@ -148,3 +148,21 @@ MS5 est **consommateur** : il appelle `user-service` (MS2, nom Eureka `USER-SERV
 - Chaque appel Feign s'affiche dans la console (`---> GET http://user-service/api/profiles/1`).
 
 Test manuel : demarrer MySQL (XAMPP), Eureka, MS2 puis MS5 ; creer un profil dans MS2 (`POST /api/profiles`), ajouter des points a cet id dans MS5, puis appeler l'endpoint ci-dessus.
+
+## Communication asynchrone avec RabbitMQ (Atelier RabbitMQ)
+
+MS5 est **consommateur** : il ecoute `gamification.queue` (declaree par MS5, durable), liee a l'exchange `platform.events` avec la cle `course.completed` (evenement `CourseCompleted` de MS3).
+
+- `config/RabbitMQConfig` : queue, exchange topic `platform.events` et liaison.
+- `consumer/CourseCompletedConsumer` : `@RabbitListener` sur la queue ; version atelier = affiche le message dans la console.
+- Connexion : `spring.rabbitmq.*` (variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
+- Les tests (`mvnw test`) n'ont pas besoin de RabbitMQ.
+
+Lancer RabbitMQ avec Docker (interface web : http://localhost:15672, `guest` / `guest`) :
+
+```bash
+docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-management
+```
+
+Ordre de demarrage : RabbitMQ, Eureka, **MS5** (cree la queue), puis le producteur. Test sans producteur : dans l'interface RabbitMQ, **Queues and Streams > gamification.queue > Publish message** ; le texte apparait dans la console de MS5.
+
