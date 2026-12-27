@@ -148,3 +148,30 @@ MS5 est **consommateur** : il appelle `user-service` (MS2, nom Eureka `USER-SERV
 - Chaque appel Feign s'affiche dans la console (`---> GET http://user-service/api/profiles/1`).
 
 Test manuel : demarrer MySQL (XAMPP), Eureka, MS2 puis MS5 ; creer un profil dans MS2 (`POST /api/profiles`), ajouter des points a cet id dans MS5, puis appeler l'endpoint ci-dessus.
+
+## Communication asynchrone avec RabbitMQ (Atelier RabbitMQ)
+
+MS5 est **consommateur** : il ecoute `gamification.queue` (declaree par MS5, durable), liee a l'exchange `platform.events` avec la cle `course.completed` (evenement `CourseCompleted` de MS3).
+
+- `config/RabbitMQConfig` : queue, exchange topic `platform.events` et liaison.
+- `consumer/CourseCompletedConsumer` : `@RabbitListener` sur la queue ; lit le JSON `CourseCompleted` et attribue des points (`gamification.course-completed-points`, 50 par defaut, raison `COURSE_COMPLETED`), ce qui met a jour niveau et badges. Un `eventId` deja traite est ignore ; un message incomplet est rejete sans etre rejoue ; 3 essais en cas d'erreur technique.
+- `consumer/AttendanceRecordedConsumer` : ecoute `gamification.attendance` (cle `attendance.recorded`, MS7) ; message `{ "sessionId": 7, "userId": 3, "attended": true }` (+ `eventId` optionnel) ; si `attended` = true, enregistre une action `REGULARITY` (10 points, badge Regularite apres 5 presences). Sans `eventId`, la cle d'idempotence est `attendance-{sessionId}-{userId}` : une meme presence n'est comptee qu'une fois ; `attended` = false est ignore.
+- `event/CourseCompletedEvent` : `{ "eventId": "c1", "studentId": 1, "courseId": 10, "teamId": 4 }` (`teamId` optionnel). Test manuel : publier avec la propriete `content_type = application/json`.
+- Connexion : `spring.rabbitmq.*` (variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
+- Les tests (`mvnw test`) n'ont pas besoin de RabbitMQ.
+
+Lancer RabbitMQ avec Docker (interface web : http://localhost:15672, `guest` / `guest`) :
+
+```bash
+docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-management
+```
+
+Ordre de demarrage : RabbitMQ, Eureka, **MS5** (cree la queue), puis le producteur. Test sans producteur : dans l'interface RabbitMQ, **Queues and Streams > gamification.queue > Publish message** ; le texte apparait dans la console de MS5.
+
+### Messages rejetes : queue morte (dead-letter)
+
+Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais est **rejete sans etre rejoue** ; il part dans `gamification.dead-letter` (via l'exchange `gamification.dlx`) au lieu d'etre perdu. Les queues `gamification.queue` et `gamification.attendance` portent les arguments `x-dead-letter-exchange` et `x-dead-letter-routing-key`.
+
+- Consulter : interface RabbitMQ > Queues and Streams > `gamification.dead-letter` > **Get messages** (l'en-tete `x-death` donne la cause).
+- Si les queues existaient deja sans ces arguments, RabbitMQ refuse de les redeclarer (`PRECONDITION_FAILED`) : supprimer `gamification.queue` et `gamification.attendance` dans l'interface (bouton **Delete**), puis redemarrer MS5.
+
