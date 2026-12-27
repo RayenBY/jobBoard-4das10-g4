@@ -12,7 +12,7 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 | Routes Gateway | `/api/users/**`, `/api/profiles/**`, `/api/skills/**`, `/api/interests/**` |
 | Base de données | MySQL `user_db` (créée automatiquement si elle n'existe pas) |
 | Port | `8082` (2e instance : `8092`) |
-| Stack | Java 17+, Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring Data JPA, Eureka client, Config client, OpenFeign, springdoc (Swagger) |
+| Stack | Java 17+, Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring Data JPA, Eureka client, Config client, OpenFeign, RabbitMQ (Spring AMQP), springdoc (Swagger) |
 
 ## Liens utiles (service lancé en local)
 
@@ -63,6 +63,8 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | `DB_USER` / `DB_PASSWORD` | `root` / *(vide)* |
 | `EUREKA_URL` | `http://localhost:8761/eureka` |
 | `CONFIG_SERVER_URL` | `http://localhost:8888` |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` |
 
 ## Endpoints
 
@@ -73,7 +75,7 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | POST | `/api/profiles` | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
 | GET | `/api/profiles/{id}` | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
 | GET | `/api/profiles?ids=1,2,3` | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
-| PUT | `/api/profiles/{id}` | Modifier un profil ; `accountId` ne change jamais (`200`, `400`, `404`) |
+| PUT | `/api/profiles/{id}` | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |
 | PUT | `/api/profiles/{id}/skills` | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
 | PUT | `/api/profiles/{id}/interests` | Remplacer les intérêts du profil (`200`, `400`, `404`) |
 | GET | `/api/skills` | Catalogue des compétences (`200`) |
@@ -329,6 +331,42 @@ Avec Student Cards arrêté (résultat obtenu, HTTP 503) :
 Microservice Student Cards indisponible : Connection refused: getsockopt executing GET http://student-card-service/api/cards/hello
 ```
 
+## Communication asynchrone (RabbitMQ)
+
+Quand un profil est modifié (`PUT /api/profiles/{id}`), MS2 **publie** l'événement `profile.updated` et répond sans attendre.
+**Student Cards** le **consomme** et met à jour le nom et la photo de la carte.
+
+```
+PUT /api/profiles/1 -> MS2 -> exchange platform.events -> queue student-cards.profile-updated -> Student Cards
+```
+
+| Élément | Valeur |
+|---|---|
+| Exchange (topic) | `platform.events` |
+| Routing key | `profile.updated` |
+| Queue (créée par Student Cards) | `student-cards.profile-updated` |
+| Message JSON | `eventId`, `profileId`, `firstName`, `lastName`, `avatarUrl` |
+
+| Classe | Rôle |
+|---|---|
+| `config/RabbitConfig` | déclare l'exchange et la conversion en JSON |
+| `event/ProfileUpdatedEvent` | le contenu du message |
+| `event/ProfileEventPublisher` | envoie le message, après l'enregistrement en base (`AFTER_COMMIT`) |
+
+Lancer RabbitMQ avec Docker (interface web : http://localhost:15672, `guest` / `guest`) :
+
+```bash
+docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-management
+```
+
+| Cas testé | Résultat |
+|---|---|
+| Tout est lancé | la carte est mise à jour |
+| Student Cards arrêté | le message attend dans la queue ; la carte est mise à jour au redémarrage |
+| RabbitMQ arrêté | le profil est enregistré (`200`), mais l'événement est perdu (avertissement dans la console) |
+
+> La queue est créée au premier démarrage de Student Cards : un événement envoyé avant n'est pas conservé.
+
 ## Profils, compétences et intérêts
 
 | Table | Contenu |
@@ -365,12 +403,13 @@ Les erreurs sont renvoyées au format `ProblemDetail` par `exception/GlobalExcep
 
 ## Tests
 
-15 tests, sans MySQL ni Eureka (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
+19 tests, sans MySQL, Eureka ni RabbitMQ (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
 
 | Classe | Type |
 |---|---|
 | `service/ProfileServiceTest` | tests unitaires avec Mockito (4) |
 | `ProfileApiIntegrationTest` | tests d'intégration avec MockMvc et H2 (11) |
+| `ProfileUpdatedEventTest` | événement `profile.updated`, avec RabbitMQ simulé (4) |
 
 ## Docker
 
@@ -383,7 +422,7 @@ docker build -t user-service .
 ```
 src/main/java/tn/esprit/jobboard/userservice/
 ├── UserServiceApplication.java
-├── config/       ProfileHealthIndicator, DataInitializer (catalogues)
+├── config/       ProfileHealthIndicator, DataInitializer (catalogues), RabbitConfig
 ├── client/       StudentCardClient
 ├── controller/   HelloController, ProfileController, SkillController, InterestController
 ├── service/      ProfileService, SkillService, InterestService
@@ -392,11 +431,10 @@ src/main/java/tn/esprit/jobboard/userservice/
 ├── dto/          requêtes et réponses de l'API
 ├── mapper/       ProfileMapper (entités <-> DTO)
 ├── exception/    GlobalExceptionHandler et exceptions (400, 404, 409)
-├── event/        vide
+├── event/        ProfileUpdatedEvent, ProfileEventPublisher
 ```
 
 ## Reste à faire
 
 - Interface Next.js.
 - Vérification du compte auprès du service Auth et rôles (`401`, `403`) : reportés, à faire avec Keycloak.
-- Pas de RabbitMQ : MS2 ne publie ni ne consomme aucun événement dans la conception de l'équipe.
