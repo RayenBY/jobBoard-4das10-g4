@@ -1,5 +1,6 @@
 package com.awd.feedback.model;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -20,6 +21,10 @@ public class Survey {
     private boolean active = true;
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    // Rempli seulement pour un sondage cree par session.completed
+    @Column(unique = true)
+    private String eventId;
+
     public Survey() {
     }
 
@@ -36,4 +41,6 @@ public class Survey {
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getEventId() { return eventId; }
+    public void setEventId(String eventId) { this.eventId = eventId; }
 }
