@@ -46,7 +46,25 @@ $env:JAVA_HOME="C:\Program Files\Java\jdk-17"
 ```bash
 $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 ```
+## Docker
 
+Le `Dockerfile` est a la racine du service (image `eclipse-temurin:17-jdk`, port 8086).
+
+Generer le jar (depuis `backend/0-Eureka-Server`) :
+
+```bash
+.\mvnw.cmd -f "..\6-Group Feedback Service\pom.xml" clean package -DskipTests
+```
+
+Construire et lancer l'image (depuis le dossier du service) :
+
+```bash
+docker build -t feedback-service .
+docker run -d -p 8086:8086 --name feedbackContainer -e EUREKA_URL=http://host.docker.internal:8761/eureka -e MYSQL_HOST=host.docker.internal -e RABBITMQ_HOST=host.docker.internal -e EUREKA_INSTANCE_PREFERIPADDRESS=false -e EUREKA_INSTANCE_HOSTNAME=localhost feedback-service
+```
+
+Dans un conteneur, `localhost` ne designe pas la machine hote : les adresses d'Eureka, de MySQL et de RabbitMQ passent donc par `host.docker.internal`.
+Test valide : `/api/feedback/hello` repond et le service est `UP` dans Eureka.
 ## Endpoints
 
 ### Sondages (`/api/feedback/surveys`)
@@ -195,10 +213,12 @@ Test valide : fermer un sondage (`active=false`) affiche `publie` dans la consol
 ## Reste a faire
 
 - Consommateur `feedback.survey.completed` dans MS5 (Yessmine).
+- Securite Keycloak : validation du jeton JWT, 401 sans jeton, 403 avec un mauvais role.
+- Documentation Swagger avec le schema bearer.
+- Docker Compose commun a l'equipe (MS6 y sera ajoute).
 - Publication de `feedback.group.health` vers MS4 et MS3.
 - Consommation de `session.scheduled` (MS7) et `account.deleted` (MS1).
 - Appels REST vers MS3 Course/Group et MS2 Profiling (OpenFeign).
-- Base MySQL `feedback_db` (pour l'instant H2 en memoire).
 
 ## Atelier API Gateway
 
