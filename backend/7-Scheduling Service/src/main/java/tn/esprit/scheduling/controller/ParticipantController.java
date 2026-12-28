@@ -11,6 +11,7 @@ import tn.esprit.scheduling.exception.ConflictException;
 import tn.esprit.scheduling.exception.ResourceNotFoundException;
 import tn.esprit.scheduling.model.Participant;
 import tn.esprit.scheduling.model.ParticipationResponse;
+import tn.esprit.scheduling.producer.AttendanceEventProducer;
 import tn.esprit.scheduling.repository.ParticipantRepository;
 import tn.esprit.scheduling.repository.SessionRepository;
 
@@ -21,6 +22,7 @@ public class ParticipantController {
 
     private final ParticipantRepository participantRepository;
     private final SessionRepository sessionRepository;
+    private final AttendanceEventProducer attendanceEventProducer;
 
     @GetMapping("/sessions/{sessionId}/participants")
     public List<Participant> list(@PathVariable Long sessionId) {
@@ -37,6 +39,7 @@ public class ParticipantController {
         }
         p.setId(null);
         p.setSessionId(sessionId);
+        p.setAttended(false); // attendance is recorded only through PUT
         if (p.getResponse() == null) {
             p.setResponse(ParticipationResponse.PENDING);
         }
@@ -56,8 +59,15 @@ public class ParticipantController {
         if (body.getResponse() != null) {
             p.setResponse(body.getResponse());
         }
+        boolean wasAttended = p.isAttended();
         p.setAttended(body.isAttended());
-        return participantRepository.save(p);
+        Participant saved = participantRepository.save(p);
+
+        // Publish only when attendance goes from false to true, after the save
+        if (!wasAttended && saved.isAttended()) {
+            attendanceEventProducer.attendanceRecorded(saved.getSessionId(), saved.getUserId());
+        }
+        return saved;
     }
 
     @DeleteMapping("/participants/{id}")
