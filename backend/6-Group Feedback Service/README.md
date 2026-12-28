@@ -156,7 +156,9 @@ MS6 appelle **MS5 Gamification** par son nom Eureka, sans adresse en dur :
 - `GET /api/feedback/gamification/hello` : appel `GET /api/gamification/hello` de MS5.
 - `GET /api/feedback/gamification/{studentId}` : profil de gamification d'un etudiant.
 
-Si MS5 est arrete : **503** `Service distant indisponible`. Si le profil est absent : **404**.
+Si MS5 est arrete : **503**. Si le profil est absent : **404**.
+
+Tests valides : hello (200), etudiant inconnu (404), MS5 arrete (503).
 
 ## Communication asynchrone (RabbitMQ)
 
@@ -173,6 +175,7 @@ Les points de gamification sont donc attribues au groupe, pas a une personne.
 
 Test : une file `test-feedback-survey` liee a `platform.events` avec la routing key `feedback.survey.completed`
 permet de verifier le message dans l'interface RabbitMQ (http://localhost:15672).
+Test valide : fermer un sondage (`active=false`) affiche `publie` dans la console de MS6 et la file passe a 1 message.
 
 ## Observabilite avec Actuator
 
@@ -182,7 +185,7 @@ permet de verifier le message dans l'interface RabbitMQ (http://localhost:15672)
 
 ```json
 {"app":{"name":"Group Feedback","version":"1.0.0",
-"description":"Microservice de sondages anonymes et de suivi des groupes","team":"Equipe SKILLOM"}}
+  "description":"Microservice de sondages anonymes et de suivi des groupes","team":"Equipe SKILLOM"}}
 ```
 
 - **`/actuator/metrics/http.server.requests`** : apres plusieurs appels a `/api/feedback/hello`, la mesure `COUNT`

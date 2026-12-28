@@ -1,5 +1,6 @@
 package com.awd.feedback.controller;
 
+import com.awd.feedback.dto.StudentProfileDto;
 import com.awd.feedback.service.FeedbackService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,9 +23,9 @@ public class FeedbackController {
         return "Hello, je suis MS6 Group Feedback. Reponse de MS5 : " + feedbackService.getGamificationHello();
     }
 
-    // Le controller ne connait pas MS5 : il passe par le service
-    @GetMapping(value = "/gamification/{studentId}", produces = "application/json")
-    public String getStudentProfile(@PathVariable("studentId") Long studentId) {
+    // Profil de gamification : MS5 renvoie du JSON, MS6 le lit dans StudentProfileDto
+    @GetMapping("/gamification/{studentId}")
+    public StudentProfileDto getStudentProfile(@PathVariable("studentId") Long studentId) {
         return feedbackService.getStudentProfile(studentId);
     }
 }

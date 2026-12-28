@@ -1,5 +1,6 @@
 package com.awd.feedback.client;
 
+import com.awd.feedback.dto.StudentProfileDto;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,5 +13,5 @@ public interface GamificationClient {
     String hello();
 
     @GetMapping("/api/gamification/students/{studentId}")
-    String findStudent(@PathVariable("studentId") Long studentId);
+    StudentProfileDto findStudent(@PathVariable("studentId") Long studentId);
 }
