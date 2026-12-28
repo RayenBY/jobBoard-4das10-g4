@@ -6,7 +6,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+import tn.esprit.scheduling.dto.ProfileDto;
 import tn.esprit.scheduling.exception.ResourceNotFoundException;
+import tn.esprit.scheduling.feignClient.UserClient;
+import tn.esprit.scheduling.model.Participant;
 import tn.esprit.scheduling.model.Session;
 import tn.esprit.scheduling.model.SessionStatus;
 import tn.esprit.scheduling.repository.ParticipantRepository;
@@ -22,6 +25,7 @@ public class SessionService {
     private final RoomRepository roomRepository;
     private final ParticipantRepository participantRepository;
     private final ReminderRepository reminderRepository;
+    private final UserClient userClient;
 
     public List<Session> findAll(Long groupId) {
         return groupId == null ? sessionRepository.findAll() : sessionRepository.findByGroupId(groupId);
@@ -36,7 +40,28 @@ public class SessionService {
     public Session create(Session session) {
         session.setId(null);
         prepare(session);
-        return sessionRepository.save(session);
+
+        var participantIds = new java.util.LinkedHashSet<Long>();
+        if (session.getParticipantIds() != null) {
+            participantIds.addAll(session.getParticipantIds());
+        }
+        var userIds = new java.util.LinkedHashSet<>(participantIds);
+        userIds.add(session.getOrganizerId());
+
+        // Synchronous call: MS7 waits for the answer of MS2
+        var found = userClient.findByIds(userIds).stream().map(ProfileDto::id).toList();
+        if (!found.containsAll(userIds)) {
+            throw new ResourceNotFoundException("Some users do not exist: " + userIds);
+        }
+
+        Session saved = sessionRepository.save(session);
+        for (Long userId : participantIds) {
+            Participant p = new Participant();
+            p.setSessionId(saved.getId());
+            p.setUserId(userId);
+            participantRepository.save(p);
+        }
+        return saved;
     }
 
     @Transactional

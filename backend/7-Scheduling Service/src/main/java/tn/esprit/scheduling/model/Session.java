@@ -41,4 +41,9 @@ public class Session {
     @ManyToOne
     @JoinColumn(name = "room_id")
     private Room room;
+
+    // Sent in the POST body only: not a column, never returned
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private java.util.List<@NotNull Long> participantIds;
 }
