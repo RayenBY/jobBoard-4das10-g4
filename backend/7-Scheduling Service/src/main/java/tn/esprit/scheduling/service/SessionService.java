@@ -12,6 +12,7 @@ import tn.esprit.scheduling.feignClient.UserClient;
 import tn.esprit.scheduling.model.Participant;
 import tn.esprit.scheduling.model.Session;
 import tn.esprit.scheduling.model.SessionStatus;
+import tn.esprit.scheduling.producer.SessionEventProducer;
 import tn.esprit.scheduling.repository.ParticipantRepository;
 import tn.esprit.scheduling.repository.ReminderRepository;
 import tn.esprit.scheduling.repository.RoomRepository;
@@ -26,6 +27,7 @@ public class SessionService {
     private final ParticipantRepository participantRepository;
     private final ReminderRepository reminderRepository;
     private final UserClient userClient;
+    private final SessionEventProducer sessionEventProducer;
 
     public List<Session> findAll(Long groupId) {
         return groupId == null ? sessionRepository.findAll() : sessionRepository.findByGroupId(groupId);
@@ -64,12 +66,17 @@ public class SessionService {
         return saved;
     }
 
-    @Transactional
+    // No @Transactional here: the event must be sent after the save is committed
     public Session update(Long id, Session session) {
-        findById(id);
+        SessionStatus previous = findById(id).getStatus();
         session.setId(id);
         prepare(session);
-        return sessionRepository.save(session);
+        Session saved = sessionRepository.save(session);
+
+        if (previous != SessionStatus.DONE && saved.getStatus() == SessionStatus.DONE) {
+            sessionEventProducer.sessionCompleted(saved);
+        }
+        return saved;
     }
 
     @Transactional
