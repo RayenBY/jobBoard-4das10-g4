@@ -371,7 +371,7 @@ docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-
 
 | Table | Contenu |
 |---|---|
-| `user_profile` | le profil, lié à un compte par `account_id` (unique, simple référence vers le service Auth) |
+| `user_profile` | le profil, lié à un compte par `account_id` (unique, identifiant du compte Keycloak) |
 | `skill`, `interest` | les catalogues, remplis automatiquement au premier démarrage |
 | `profile_skill` | compétence d'un profil, avec `level` (1 à 5) et `years_of_practice` |
 | `profile_interest` | intérêts d'un profil |
@@ -437,4 +437,4 @@ src/main/java/tn/esprit/jobboard/userservice/
 ## Reste à faire
 
 - Interface Next.js.
-- Vérification du compte auprès du service Auth et rôles (`401`, `403`) : reportés, à faire avec Keycloak.
+- Keycloak : vérifier le token et les rôles (`401`, `403`), et lire `accountId` dans le token.
