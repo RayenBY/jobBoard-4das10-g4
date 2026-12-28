@@ -319,3 +319,42 @@ et entree `springdoc.swagger-ui.urls[1]` = **Group Feedback** dans le portail un
 
 ![Postman](docs/p4-postman.png)
 *Postman : GET via la Gateway, 200 OK, reponse de l'instance 8096.*
+
+
+## Observabilite : Prometheus et Grafana
+
+- Dependance `micrometer-registry-prometheus` dans le `pom.xml`.
+- `management.endpoints.web.exposure.include=health,info,metrics,loggers,prometheus` dans `application.properties`.
+- Metriques brutes : http://localhost:8086/actuator/prometheus
+
+Fichier `monitoring/prometheus.yml` :
+
+    global:
+      scrape_interval: 15s
+    scrape_configs:
+      - job_name: 'group-feedback-service'
+        metrics_path: '/actuator/prometheus'
+        static_configs:
+          - targets: ['host.docker.internal:8086']
+
+Lancement (depuis le dossier du service) :
+
+    docker run -d --name prometheus -p 9090:9090 -v "C:\projets\jobBoard-4das10-g4\backend\6-Group Feedback Service\monitoring\prometheus.yml:/etc/prometheus/prometheus.yml" prom/prometheus
+    docker run -d --name grafana -p 3000:3000 grafana/grafana
+
+- Prometheus : http://localhost:9090/targets, la cible `group-feedback-service` doit etre `UP`.
+- Grafana : http://localhost:3000 (admin / admin). Source de donnees Prometheus avec l'URL `http://host.docker.internal:9090`.
+- Requete du dashboard : `rate(http_server_requests_seconds_count{job="group-feedback-service"}[5m])`.
+
+## Load balancing : test de repartition
+
+Deux instances de MS6 sont lancees : 8086 (Docker) et 8096 (Maven). La Gateway route `/api/feedback/**` vers `lb://group-feedback-service`.
+
+Mesure avec `/actuator/metrics/http.server.requests` (COUNT), avant et apres 6 appels a `http://localhost:8089/api/feedback/gamification/hello` :
+
+| Instance | Avant | Apres | Difference |
+|---|---|---|---|
+| 8086 | 156 | 163 | +7 |
+| 8096 | 7 | 11 | +4 |
+
+Les deux compteurs augmentent : la Gateway repartit les requetes entre les instances. Les ecarts ne sont pas exacts car les lectures des compteurs et les interrogations de Prometheus sont aussi comptees.
