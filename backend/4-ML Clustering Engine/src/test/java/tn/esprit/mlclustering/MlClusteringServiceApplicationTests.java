@@ -10,7 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 class MlClusteringServiceApplicationTests {
 
@@ -25,6 +25,6 @@ class MlClusteringServiceApplicationTests {
     void helloEndpointReturns200() throws Exception {
         mockMvc.perform(get("/api/clustering/hello"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.service").value("ML-CLUSTERING"));
+                .andExpect(jsonPath("$.service").value("ml-clustering-service"));
     }
 }
