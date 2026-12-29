@@ -24,6 +24,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -179,5 +181,34 @@ public class GamificationController {
     @PostMapping("/badges")
     public ResponseEntity<Badge> createBadge(@Valid @RequestBody CreateBadgeRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createBadge(request));
+    }
+
+    @Operation(summary = "Consulter un badge")
+    @ApiResponse(responseCode = "200", description = "Badge")
+    @ApiResponse(responseCode = "404", description = "Badge introuvable", content = @Content)
+    @GetMapping("/badges/{id}")
+    public Badge getBadge(@PathVariable Long id) {
+        return service.getBadge(id);
+    }
+
+    @Operation(summary = "Modifier un badge",
+            description = "Les badges deja obtenus sont conserves ; les etudiants qui remplissent la nouvelle condition le recoivent.")
+    @ApiResponse(responseCode = "200", description = "Badge modifie")
+    @ApiResponse(responseCode = "400", description = "Nom ou condition manquant, condition invalide", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Badge introuvable", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Un autre badge porte deja ce nom", content = @Content)
+    @PutMapping("/badges/{id}")
+    public Badge updateBadge(@PathVariable Long id, @Valid @RequestBody CreateBadgeRequest request) {
+        return service.updateBadge(id, request);
+    }
+
+    @Operation(summary = "Supprimer un badge",
+            description = "Le badge est aussi retire des etudiants qui l'avaient obtenu.")
+    @ApiResponse(responseCode = "204", description = "Badge supprime")
+    @ApiResponse(responseCode = "404", description = "Badge introuvable", content = @Content)
+    @DeleteMapping("/badges/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteBadge(@PathVariable Long id) {
+        service.deleteBadge(id);
     }
 }

@@ -45,11 +45,6 @@
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 
-		<dependency>
-			<groupId>org.postgresql</groupId>
-			<artifactId>postgresql</artifactId>
-			<scope>runtime</scope>
-		</dependency>
 		<!-- H2 : base embarquee pour tester en local avec le profil "h2" (rien a installer) -->
 		<dependency>
 			<groupId>com.h2database</groupId>

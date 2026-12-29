@@ -10,4 +10,6 @@ public interface StudentBadgeRepository extends JpaRepository<StudentBadge, Long
     List<StudentBadge> findByStudentId(Long studentId);
 
     boolean existsByStudentIdAndBadgeId(Long studentId, Long badgeId);
+
+    void deleteByBadgeId(Long badgeId);
 }

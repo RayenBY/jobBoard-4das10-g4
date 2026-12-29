@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,6 +51,16 @@ public class TeamController {
     @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
     public Team update(@PathVariable Long id, @Valid @RequestBody TeamRequest request) {
         return teamService.updateTeam(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une equipe",
+            description = "L'historique de points des etudiants est conserve ; l'equipe disparait des classements.")
+    @ApiResponse(responseCode = "204", description = "Equipe supprimee")
+    @ApiResponse(responseCode = "404", description = "Equipe introuvable", content = @Content)
+    public void delete(@PathVariable Long id) {
+        teamService.deleteTeam(id);
     }
 
     @GetMapping("/leaderboard")

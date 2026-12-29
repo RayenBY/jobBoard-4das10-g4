@@ -231,6 +231,47 @@ public class GamificationService {
         return badge;
     }
 
+    @Transactional(readOnly = true)
+    public Badge getBadge(Long id) {
+        return badgeRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Badge introuvable : " + id));
+    }
+
+    /**
+     * Modifie un badge. Les badges deja obtenus sont conserves ; les etudiants qui remplissent
+     * la nouvelle condition le recoivent immediatement.
+     */
+    @Transactional
+    public Badge updateBadge(Long id, CreateBadgeRequest request) {
+        Badge badge = getBadge(id);
+        String name = request.name().trim();
+        String condition = request.condition().trim();
+
+        if (!isValidCondition(condition)) {
+            throw new InvalidRequestException(
+                    "condition : format invalide, attendu \"POINTS>=N\" (ex. POINTS>=200) "
+                            + "ou \"ACTION:TYPE>=N\" (ex. ACTION:PEER_HELP>=3), N >= 1 pour une action");
+        }
+        if (badgeRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new IllegalStateException("Un badge nomme \"" + name + "\" existe deja");
+        }
+
+        badge.setName(name);
+        badge.setDescription(request.description());
+        badge.setCondition(condition);
+        badgeRepository.save(badge);
+        studentRepository.findAll().forEach(this::awardBadges);
+        return badge;
+    }
+
+    /** Supprime un badge et le retire des etudiants qui l'avaient obtenu. */
+    @Transactional
+    public void deleteBadge(Long id) {
+        Badge badge = getBadge(id);
+        studentBadgeRepository.deleteByBadgeId(id);
+        badgeRepository.delete(badge);
+    }
+
     /** Progression pour un total de points : niveau actuel, suivant, points manquants, pourcentage. */
     @Transactional(readOnly = true)
     public LevelProgress computeProgress(int totalPoints) {

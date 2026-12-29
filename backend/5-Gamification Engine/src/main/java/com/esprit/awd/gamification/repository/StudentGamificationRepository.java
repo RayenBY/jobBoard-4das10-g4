@@ -10,5 +10,7 @@ public interface StudentGamificationRepository extends JpaRepository<StudentGami
 
     Optional<StudentGamification> findByStudentId(Long studentId);
 
+    boolean existsBySelectedAvatarId(Long avatarId);
+
     List<StudentGamification> findTop10ByOrderByTotalPointsDesc();
 }

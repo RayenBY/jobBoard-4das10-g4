@@ -115,6 +115,15 @@ public class TeamService {
         return new TeamContributionsResponse(teamId, (int) Math.min(Integer.MAX_VALUE, total), members);
     }
 
+    /**
+     * Supprime une equipe. L'historique de points des etudiants est conserve ;
+     * l'equipe disparait des classements.
+     */
+    @Transactional
+    public void deleteTeam(Long id) {
+        teamRepository.delete(getTeam(id));
+    }
+
     @Transactional(readOnly = true)
     public List<Team> getTeams() {
         return teamRepository.findAll();

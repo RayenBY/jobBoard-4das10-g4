@@ -52,8 +52,16 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | GET | `/api/gamification/leaderboard?limit=10` | Classement des etudiants (limit 1 a 100) |
 | GET | `/api/gamification/levels` · `/badges` · `/avatars` | Donnees de reference |
 | POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200` ou `ACTION:PEER_HELP>=3`) |
+| GET | `/api/gamification/badges/{id}` | Consulter un badge (404 si inconnu) |
+| PUT | `/api/gamification/badges/{id}` | Modifier un badge `{name, description, condition}` : badges deja obtenus conserves, nouveaux etudiants eligibles servis, 409 si le nom est pris |
+| DELETE | `/api/gamification/badges/{id}` | Supprimer un badge (retire aussi des etudiants qui l'avaient), 204 |
+| GET | `/api/gamification/avatars/{id}` | Consulter un avatar (404 si inconnu) |
+| POST | `/api/gamification/avatars` | Creer un avatar `{name, imageUrl, requiredPoints}` (`requiredPoints` >= 0, 409 si le nom existe) |
+| PUT | `/api/gamification/avatars/{id}` | Modifier un avatar (les etudiants qui l'ont choisi le gardent) |
+| DELETE | `/api/gamification/avatars/{id}` | Supprimer un avatar, 204 ; 409 si un etudiant l'a choisi |
 | POST | `/api/gamification/teams` | Creer une equipe `{groupId, name, emblem}` (id = groupId, 409 si existe) |
 | PUT | `/api/gamification/teams/{id}` | Modifier nom et embleme `{name, emblem}` |
+| DELETE | `/api/gamification/teams/{id}` | Supprimer une equipe, 204 (l'historique de points des etudiants est conserve ; l'equipe disparait des classements) |
 | GET | `/api/gamification/teams/{id}` | Equipe + total de points, niveau, niveau suivant, points manquants, % de progression |
 | GET | `/api/gamification/teams` | Lister les equipes |
 | GET | `/api/gamification/teams/{id}/contributions` | Points et % de chaque membre dans l'equipe |
@@ -75,7 +83,8 @@ curl http://localhost:8085/api/gamification/students/1
 - Retrait de points : `points` negatif. Refuse (409) si le total devient negatif ; `points = 0` est refuse (400). Les badges deja obtenus sont conserves.
 - `eventId` : un meme evenement n'est applique qu'une seule fois (utile pour RabbitMQ). Garanti aussi par une contrainte d'unicite en base ; un `eventId` vide est traite comme absent.
 - Un badge ne peut etre attribue qu'une fois a un etudiant (contrainte d'unicite `studentId` + `badgeId`).
-- Codes d'erreur : 400 (requete invalide), 404 (etudiant ou avatar introuvable), 409 (conflit : points insuffisants, badge existant).
+- Codes d'erreur : 400 (requete invalide), 404 (etudiant, badge, avatar ou equipe introuvable), 409 (conflit : points insuffisants, badge ou avatar existant, avatar encore utilise).
+- Base de donnees : H2 (validee par l'enseignante). Le driver PostgreSQL, inutilise, a ete retire du `pom.xml`.
 
 ## Enregistrement dans Eureka (ce qui a ete fait)
 
