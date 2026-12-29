@@ -1,0 +1,95 @@
+# Run from this folder:  docker compose up -d --build
+x-java-build: &java-build
+  dockerfile_inline: |
+    FROM maven:3.9-eclipse-temurin-17 AS build
+    WORKDIR /app
+    COPY pom.xml .
+    COPY src ./src
+    RUN mvn -B -q package -DskipTests
+    FROM eclipse-temurin:17-jre
+    COPY --from=build /app/target/*.jar /app.jar
+    ENTRYPOINT ["java", "-jar", "/app.jar"]
+
+services:
+  eureka:
+    build:
+      context: ../0-Eureka-Server
+      <<: *java-build
+    ports: ["8761:8761"]
+
+  gateway:
+    build:
+      context: ../0-API-Gateway
+      <<: *java-build
+    ports: ["8089:8089"]
+    environment:
+      SPRING_APPLICATION_JSON: '{"eureka.client.service-url.defaultZone":"http://eureka:8761/eureka/"}'
+    depends_on: [eureka]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports: ["5672:5672", "15672:15672"]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm --http-port=8180
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports: ["8180:8180"]
+
+  scheduling-service:
+    build: .
+    ports: ["8087:8087"]
+    environment:
+      DB_URL: jdbc:h2:file:/app/data/scheduling_db
+      H2_CONSOLE: "false"
+      EUREKA_URL: http://eureka:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    volumes:
+      - scheduling-data:/app/data   # MS7's own database
+    depends_on: [eureka, rabbitmq, keycloak]
+    restart: on-failure
+
+  # MS2 (teammate's code, unchanged): needed by POST /sessions
+  user-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: user_db
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 10s
+      retries: 20
+
+  user-service:
+    build: ../2-User-Profiling
+    environment:
+      DB_HOST: user-db
+      DB_PASSWORD: root
+      EUREKA_URL: http://eureka:8761/eureka
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      user-db:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    volumes:
+      - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+    ports: ["3000:3000"]
+
+volumes:
+  scheduling-data:

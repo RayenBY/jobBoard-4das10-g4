@@ -1,4 +1,4 @@
-package tn.esprit.scheduling.controller;
+package tn.esprit.scheduling.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

@@ -1,0 +1,23 @@
+# To activate, copy this file to .github/workflows/ at the repository root
+name: MS7 Scheduling CI
+on:
+  push:
+    paths: ['backend/7-Scheduling Service/**', '.github/workflows/scheduling-ci.yml']
+  pull_request:
+    paths: ['backend/7-Scheduling Service/**']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/7-Scheduling Service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - run: mvn -B verify
+      - run: docker build -t scheduling-service .
