@@ -5,48 +5,44 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import tn.esprit.scheduling.exception.ResourceNotFoundException;
 import tn.esprit.scheduling.model.Room;
-import tn.esprit.scheduling.repository.RoomRepository;
+import tn.esprit.scheduling.service.RoomService;
 
+@Tag(name = "Rooms")
 @RestController
 @RequestMapping("/api/scheduling/rooms")
 @RequiredArgsConstructor
 public class RoomController {
 
-    private final RoomRepository roomRepository;
+    private final RoomService roomService;
 
     @GetMapping
     public List<Room> list() {
-        return roomRepository.findAll();
+        return roomService.findAll();
     }
 
     @GetMapping("/{id}")
     public Room get(@PathVariable Long id) {
-        return roomRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Room " + id + " not found"));
+        return roomService.findById(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Room create(@Valid @RequestBody Room room) {
-        room.setId(null);
-        return roomRepository.save(room);
+        return roomService.create(room);
     }
 
     @PutMapping("/{id}")
     public Room update(@PathVariable Long id, @Valid @RequestBody Room room) {
-        get(id);
-        room.setId(id);
-        return roomRepository.save(room);
+        return roomService.update(id, room);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        get(id);
-        roomRepository.deleteById(id);
+        roomService.delete(id);
     }
 }

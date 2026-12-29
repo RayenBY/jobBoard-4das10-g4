@@ -1,5 +1,6 @@
 package tn.esprit.scheduling.service;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -7,16 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import tn.esprit.scheduling.dto.ProfileDto;
+import tn.esprit.scheduling.exception.ConflictException;
 import tn.esprit.scheduling.exception.ResourceNotFoundException;
 import tn.esprit.scheduling.feignClient.UserClient;
-import tn.esprit.scheduling.model.Participant;
-import tn.esprit.scheduling.model.Session;
-import tn.esprit.scheduling.model.SessionStatus;
+import tn.esprit.scheduling.model.*;
 import tn.esprit.scheduling.producer.SessionEventProducer;
-import tn.esprit.scheduling.repository.ParticipantRepository;
-import tn.esprit.scheduling.repository.ReminderRepository;
-import tn.esprit.scheduling.repository.RoomRepository;
-import tn.esprit.scheduling.repository.SessionRepository;
+import tn.esprit.scheduling.repository.*;
 
 @Service
 @RequiredArgsConstructor
@@ -41,13 +38,17 @@ public class SessionService {
     @Transactional
     public Session create(Session session) {
         session.setId(null);
-        prepare(session);
+        if (session.getStatus() == SessionStatus.DONE || session.getStatus() == SessionStatus.CANCELLED) {
+            throw new IllegalArgumentException("A new session cannot be DONE or CANCELLED");
+        }
 
-        var participantIds = new java.util.LinkedHashSet<Long>();
+        var participantIds = new LinkedHashSet<Long>();
         if (session.getParticipantIds() != null) {
             participantIds.addAll(session.getParticipantIds());
         }
-        var userIds = new java.util.LinkedHashSet<>(participantIds);
+        prepare(session, -1L, participantIds.size()); // -1: no session to exclude
+
+        var userIds = new LinkedHashSet<>(participantIds);
         userIds.add(session.getOrganizerId());
 
         // Synchronous call: MS7 waits for the answer of MS2
@@ -69,11 +70,14 @@ public class SessionService {
     // No @Transactional here: the event must be sent after the save is committed
     public Session update(Long id, Session session) {
         SessionStatus previous = findById(id).getStatus();
+        if (previous == SessionStatus.DONE || previous == SessionStatus.CANCELLED) {
+            throw new ConflictException("A " + previous + " session cannot be modified");
+        }
         session.setId(id);
-        prepare(session);
+        prepare(session, id, participantRepository.countBySessionId(id));
         Session saved = sessionRepository.save(session);
 
-        if (previous != SessionStatus.DONE && saved.getStatus() == SessionStatus.DONE) {
+        if (saved.getStatus() == SessionStatus.DONE) {
             sessionEventProducer.sessionCompleted(saved);
         }
         return saved;
@@ -88,12 +92,17 @@ public class SessionService {
     }
 
     // Business rules
-    private void prepare(Session s) {
+    private void prepare(Session s, Long excludedId, long participantCount) {
         if (s.getStartAt() == null) {
             if (s.getEndAt() != null) {
                 throw new IllegalArgumentException("endAt requires startAt");
             }
-            s.setStatus(SessionStatus.TO_SCHEDULE);
+            if (s.getStatus() == SessionStatus.DONE) {
+                throw new IllegalArgumentException("A session without a date cannot be DONE");
+            }
+            if (s.getStatus() != SessionStatus.CANCELLED) {
+                s.setStatus(SessionStatus.TO_SCHEDULE);
+            }
         } else {
             if (s.getEndAt() == null || !s.getEndAt().isAfter(s.getStartAt())) {
                 throw new IllegalArgumentException("endAt must be after startAt");
@@ -102,13 +111,27 @@ public class SessionService {
                 s.setStatus(SessionStatus.PLANNED);
             }
         }
-        if (s.getRoom() != null) {
-            if (s.getRoom().getId() == null) {
-                throw new IllegalArgumentException("room.id is required when a room is given");
-            }
-            Long roomId = s.getRoom().getId();
-            s.setRoom(roomRepository.findById(roomId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Room " + roomId + " not found")));
+
+        if (s.getRoom() == null) {
+            return;
+        }
+        Long roomId = s.getRoom().getId();
+        if (roomId == null) {
+            throw new IllegalArgumentException("room.id is required when a room is given");
+        }
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new ResourceNotFoundException("Room " + roomId + " not found"));
+        s.setRoom(room);
+
+        if (s.getStatus() == SessionStatus.CANCELLED) {
+            return;
+        }
+        if (participantCount > room.getCapacity()) {
+            throw new ConflictException("Room capacity exceeded (" + room.getCapacity() + ")");
+        }
+        if (s.getStartAt() != null
+                && sessionRepository.isRoomBusy(roomId, s.getStartAt(), s.getEndAt(), excludedId)) {
+            throw new ConflictException("Room " + roomId + " is already booked on this time slot");
         }
     }
 }
