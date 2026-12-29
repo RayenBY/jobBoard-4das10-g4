@@ -44,8 +44,8 @@ class ProfileServiceTest {
     @InjectMocks
     private ProfileService profileService;
 
-    private static ProfileRequest request(UUID accountId) {
-        return new ProfileRequest(accountId, "Lina", "Trabelsi", "lina@example.com", null, null, null,
+    private static ProfileRequest request() {
+        return new ProfileRequest("Lina", "Trabelsi", "lina@example.com", null, null, null,
                 "4eme annee", LearningStyle.VISUAL, 10);
     }
 
@@ -54,7 +54,7 @@ class ProfileServiceTest {
         UUID accountId = UUID.randomUUID();
         when(profileRepository.existsByAccountId(accountId)).thenReturn(true);
 
-        assertThatThrownBy(() -> profileService.create(request(accountId))).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> profileService.create(accountId, request())).isInstanceOf(ConflictException.class);
         verify(profileRepository, never()).save(any());
     }
 
@@ -72,7 +72,7 @@ class ProfileServiceTest {
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.saveAndFlush(profile)).thenReturn(profile);
 
-        var updated = profileService.update(1L, request(UUID.randomUUID()));
+        var updated = profileService.update(1L, request());
 
         assertThat(updated.accountId()).isEqualTo(accountId);
         assertThat(updated.firstName()).isEqualTo("Lina");

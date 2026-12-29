@@ -11,6 +11,7 @@ import tn.esprit.jobboard.userservice.entity.Skill;
 import tn.esprit.jobboard.userservice.entity.UserProfile;
 
 import java.util.Comparator;
+import java.util.UUID;
 
 /** Converts between entities and DTOs. */
 public final class ProfileMapper {
@@ -18,8 +19,8 @@ public final class ProfileMapper {
     private ProfileMapper() {
     }
 
-    public static UserProfile toEntity(ProfileRequest request) {
-        UserProfile profile = new UserProfile(request.accountId());
+    public static UserProfile toEntity(UUID accountId, ProfileRequest request) {
+        UserProfile profile = new UserProfile(accountId);
         updateEntity(profile, request);
         return profile;
     }

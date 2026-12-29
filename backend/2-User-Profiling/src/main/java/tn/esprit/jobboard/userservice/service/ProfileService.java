@@ -58,11 +58,12 @@ public class ProfileService {
         return ProfileMapper.toResponse(getProfile(id));
     }
 
-    public ProfileResponse create(ProfileRequest request) {
-        if (profileRepository.existsByAccountId(request.accountId())) {
-            throw new ConflictException("A profile for account " + request.accountId() + " already exists");
+    /** accountId is the Keycloak account of the user, read from the token. */
+    public ProfileResponse create(UUID accountId, ProfileRequest request) {
+        if (profileRepository.existsByAccountId(accountId)) {
+            throw new ConflictException("A profile for account " + accountId + " already exists");
         }
-        UserProfile saved = profileRepository.save(ProfileMapper.toEntity(request));
+        UserProfile saved = profileRepository.save(ProfileMapper.toEntity(accountId, request));
         return ProfileMapper.toResponse(saved);
     }
 
@@ -116,6 +117,14 @@ public class ProfileService {
     /** The skills and interests of the profile are removed with it, the catalogues are not changed. */
     public void delete(Long id) {
         profileRepository.delete(getProfile(id));
+    }
+
+    /** Used by @PreAuthorize. An unknown profile is not refused here: the method called next answers 404. */
+    @Transactional(readOnly = true)
+    public boolean isOwner(Long id, String accountId) {
+        return profileRepository.findById(id)
+                .map(profile -> profile.getAccountId().toString().equals(accountId))
+                .orElse(true);
     }
 
     private ProfileSkill addSkill(UserProfile profile, Long skillId) {

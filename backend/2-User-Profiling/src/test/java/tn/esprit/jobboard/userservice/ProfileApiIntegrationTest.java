@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -33,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestTokens.class)
 class ProfileApiIntegrationTest {
 
     @Autowired
@@ -40,32 +42,40 @@ class ProfileApiIntegrationTest {
     @MockitoBean
     private StudentCardClient studentCardClient;
 
-    private static String profile(UUID accountId, String firstName) {
+    /** The account in the token of the requests, with every role: the roles are tested in SecurityTest. */
+    private UUID account = UUID.randomUUID();
+
+    private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header("Authorization", TestTokens.bearer(account, "STUDENT", "TUTOR", "ADMIN")));
+    }
+
+    private static String profile(String firstName) {
         return """
-                {"accountId":"%s","firstName":"%s","lastName":"Trabelsi","email":"lina@example.com",
+                {"firstName":"%s","lastName":"Trabelsi","email":"lina@example.com",
                  "academicLevel":"4eme annee","learningStyle":"VISUAL","weeklyHours":10}
-                """.formatted(accountId, firstName);
+                """.formatted(firstName);
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String json) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json));
+        return perform(request.contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     private int createProfile() throws Exception {
-        String body = send(post("/api/profiles"), profile(UUID.randomUUID(), "Lina"))
+        account = UUID.randomUUID();
+        String body = send(post("/api/profiles"), profile("Lina"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.id");
     }
 
     private int firstId(String url, int index) throws Exception {
-        return JsonPath.read(mvc.perform(get(url)).andReturn().getResponse().getContentAsString(), "$[" + index + "].id");
+        return JsonPath.read(perform(get(url)).andReturn().getResponse().getContentAsString(), "$[" + index + "].id");
     }
 
     @Test
     void createThenReadAProfile() throws Exception {
         int id = createProfile();
 
-        mvc.perform(get("/api/profiles/" + id)).andExpect(status().isOk())
+        perform(get("/api/profiles/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value("Lina"))
                 .andExpect(jsonPath("$.learningStyle").value("VISUAL"))
                 .andExpect(jsonPath("$.skills", hasSize(0)))
@@ -74,28 +84,27 @@ class ProfileApiIntegrationTest {
 
     @Test
     void createReturnsTheLocationOfTheProfile() throws Exception {
-        send(post("/api/profiles"), profile(UUID.randomUUID(), "Lina"))
+        send(post("/api/profiles"), profile("Lina"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("/api/profiles/")));
     }
 
     @Test
     void sameAccountTwiceReturns409() throws Exception {
-        UUID accountId = UUID.randomUUID();
-        send(post("/api/profiles"), profile(accountId, "Lina")).andExpect(status().isCreated());
-        send(post("/api/profiles"), profile(accountId, "Sami")).andExpect(status().isConflict());
+        send(post("/api/profiles"), profile("Lina")).andExpect(status().isCreated());
+        send(post("/api/profiles"), profile("Sami")).andExpect(status().isConflict());
     }
 
     @Test
     void invalidProfileReturns400() throws Exception {
-        send(post("/api/profiles"), profile(UUID.randomUUID(), "")).andExpect(status().isBadRequest())
+        send(post("/api/profiles"), profile("")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.firstName").value("firstName is required"));
     }
 
     @Test
     void unknownProfileReturns404() throws Exception {
-        mvc.perform(get("/api/profiles/999999")).andExpect(status().isNotFound());
-        send(put("/api/profiles/999999"), profile(UUID.randomUUID(), "Lina")).andExpect(status().isNotFound());
+        perform(get("/api/profiles/999999")).andExpect(status().isNotFound());
+        send(put("/api/profiles/999999"), profile("Lina")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -104,7 +113,7 @@ class ProfileApiIntegrationTest {
         int second = createProfile();
         createProfile();
 
-        mvc.perform(get("/api/profiles").param("ids", first + "," + second)).andExpect(status().isOk())
+        perform(get("/api/profiles").param("ids", first + "," + second)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id", containsInAnyOrder(first, second)));
     }
 
@@ -124,7 +133,7 @@ class ProfileApiIntegrationTest {
         send(put(url), """
                 {"skills":[{"skillId":%d,"level":5,"yearsOfPractice":4},{"skillId":%d,"level":1}]}""".formatted(a, c))
                 .andExpect(status().isOk());
-        mvc.perform(get(url.replace("/skills", "")))
+        perform(get(url.replace("/skills", "")))
                 .andExpect(jsonPath("$.skills[*].skillId", containsInAnyOrder(a, c)))
                 .andExpect(jsonPath("$.skills[?(@.skillId==" + a + ")].level", hasItem(5)));
     }
@@ -153,7 +162,7 @@ class ProfileApiIntegrationTest {
         send(put(url), "{\"interestIds\":[" + a + "," + b + "]}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.interests", hasSize(2)));
         send(put(url), "{\"interestIds\":[" + b + "]}").andExpect(status().isOk());
-        mvc.perform(get(url.replace("/interests", "")))
+        perform(get(url.replace("/interests", "")))
                 .andExpect(jsonPath("$.interests[*].id", containsInAnyOrder(b)));
         send(put(url), "{\"interestIds\":[999999]}").andExpect(status().isNotFound());
     }
@@ -163,7 +172,7 @@ class ProfileApiIntegrationTest {
         send(post("/api/skills"), "{\"name\":\"Kubernetes\",\"category\":\"DevOps\"}").andExpect(status().isCreated());
         send(post("/api/skills"), "{\"name\":\"kubernetes\"}").andExpect(status().isConflict());
         send(post("/api/skills"), "{\"name\":\"\"}").andExpect(status().isBadRequest());
-        mvc.perform(get("/api/skills")).andExpect(jsonPath("$[*].name", hasItem("Kubernetes")));
+        perform(get("/api/skills")).andExpect(jsonPath("$[*].name", hasItem("Kubernetes")));
     }
 
     @Test
@@ -174,13 +183,13 @@ class ProfileApiIntegrationTest {
         send(put(url + "/skills"), "{\"skills\":[{\"skillId\":" + skill + ",\"level\":3}]}").andExpect(status().isOk());
         send(put(url + "/interests"), "{\"interestIds\":[" + interest + "]}").andExpect(status().isOk());
 
-        mvc.perform(delete(url)).andExpect(status().isNoContent());
+        perform(delete(url)).andExpect(status().isNoContent());
 
-        mvc.perform(get(url)).andExpect(status().isNotFound());
-        mvc.perform(delete(url)).andExpect(status().isNotFound());
+        perform(get(url)).andExpect(status().isNotFound());
+        perform(delete(url)).andExpect(status().isNotFound());
         // The catalogues are not changed
-        mvc.perform(get("/api/skills")).andExpect(jsonPath("$[*].id", hasItem(skill)));
-        mvc.perform(get("/api/interests")).andExpect(jsonPath("$[*].id", hasItem(interest)));
+        perform(get("/api/skills")).andExpect(jsonPath("$[*].id", hasItem(skill)));
+        perform(get("/api/interests")).andExpect(jsonPath("$[*].id", hasItem(interest)));
     }
 
     @Test
@@ -190,17 +199,17 @@ class ProfileApiIntegrationTest {
         String profile = "/api/profiles/" + createProfile();
         send(put(profile + "/skills"), "{\"skills\":[{\"skillId\":" + skill + ",\"level\":3}]}").andExpect(status().isOk());
 
-        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isConflict());
+        perform(delete("/api/skills/" + skill)).andExpect(status().isConflict());
 
         send(put(profile + "/skills"), "{\"skills\":[]}").andExpect(status().isOk());
-        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isNotFound());
+        perform(delete("/api/skills/" + skill)).andExpect(status().isNoContent());
+        perform(delete("/api/skills/" + skill)).andExpect(status().isNotFound());
     }
 
     @Test
     void helloOfStudentCardsStillWorks() throws Exception {
         when(studentCardClient.hello()).thenReturn("hello from cards");
-        mvc.perform(get("/api/users/cards/hello")).andExpect(status().isOk())
+        perform(get("/api/users/cards/hello")).andExpect(status().isOk())
                 .andExpect(content().string(endsWith("from cards")));
     }
 }

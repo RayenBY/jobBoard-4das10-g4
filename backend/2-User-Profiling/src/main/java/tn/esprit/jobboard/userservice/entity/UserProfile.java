@@ -16,7 +16,7 @@ public class UserProfile {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Id of the account in the Auth service: only a reference, no foreign key. */
+    /** Id of the Keycloak account: only a reference, no foreign key. */
     @Column(nullable = false, unique = true)
     private UUID accountId;
 
