@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -95,5 +96,15 @@ public class ProfileController {
     public ProfileResponse updateInterests(@Parameter(description = "Profile id", example = "1") @PathVariable Long id,
                                         @Valid @RequestBody ProfileInterestsRequest request) {
         return profileService.updateInterests(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Delete a profile", description = "Its skills and interests are removed with it.")
+    @ApiResponse(responseCode = "204", description = "Profile deleted")
+    @ApiResponse(responseCode = "404", description = "Profile not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public void delete(@Parameter(description = "Profile id", example = "1") @PathVariable Long id) {
+        profileService.delete(id);
     }
 }

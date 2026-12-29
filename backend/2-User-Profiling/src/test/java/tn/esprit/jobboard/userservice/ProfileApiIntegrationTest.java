@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -163,6 +164,37 @@ class ProfileApiIntegrationTest {
         send(post("/api/skills"), "{\"name\":\"kubernetes\"}").andExpect(status().isConflict());
         send(post("/api/skills"), "{\"name\":\"\"}").andExpect(status().isBadRequest());
         mvc.perform(get("/api/skills")).andExpect(jsonPath("$[*].name", hasItem("Kubernetes")));
+    }
+
+    @Test
+    void deleteAProfileWithItsSkillsAndInterests() throws Exception {
+        String url = "/api/profiles/" + createProfile();
+        int skill = firstId("/api/skills", 0);
+        int interest = firstId("/api/interests", 0);
+        send(put(url + "/skills"), "{\"skills\":[{\"skillId\":" + skill + ",\"level\":3}]}").andExpect(status().isOk());
+        send(put(url + "/interests"), "{\"interestIds\":[" + interest + "]}").andExpect(status().isOk());
+
+        mvc.perform(delete(url)).andExpect(status().isNoContent());
+
+        mvc.perform(get(url)).andExpect(status().isNotFound());
+        mvc.perform(delete(url)).andExpect(status().isNotFound());
+        // The catalogues are not changed
+        mvc.perform(get("/api/skills")).andExpect(jsonPath("$[*].id", hasItem(skill)));
+        mvc.perform(get("/api/interests")).andExpect(jsonPath("$[*].id", hasItem(interest)));
+    }
+
+    @Test
+    void aSkillIsDeletedOnlyWhenNoProfileUsesIt() throws Exception {
+        String body = send(post("/api/skills"), "{\"name\":\"Cobol\"}").andReturn().getResponse().getContentAsString();
+        int skill = JsonPath.read(body, "$.id");
+        String profile = "/api/profiles/" + createProfile();
+        send(put(profile + "/skills"), "{\"skills\":[{\"skillId\":" + skill + ",\"level\":3}]}").andExpect(status().isOk());
+
+        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isConflict());
+
+        send(put(profile + "/skills"), "{\"skills\":[]}").andExpect(status().isOk());
+        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/skills/" + skill)).andExpect(status().isNotFound());
     }
 
     @Test

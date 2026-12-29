@@ -113,6 +113,11 @@ public class ProfileService {
         return ProfileMapper.toResponse(profileRepository.saveAndFlush(profile));
     }
 
+    /** The skills and interests of the profile are removed with it, the catalogues are not changed. */
+    public void delete(Long id) {
+        profileRepository.delete(getProfile(id));
+    }
+
     private ProfileSkill addSkill(UserProfile profile, Long skillId) {
         Skill skill = skillRepository.findById(skillId)
                 .orElseThrow(() -> new ResourceNotFoundException("Skill", skillId));

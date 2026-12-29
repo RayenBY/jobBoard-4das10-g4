@@ -1,6 +1,7 @@
 package tn.esprit.jobboard.userservice.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -43,5 +44,17 @@ public class SkillController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public SkillResponse create(@Valid @RequestBody SkillRequest request) {
         return skillService.create(request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Delete a skill from the catalogue", description = "Refused while a profile uses it.")
+    @ApiResponse(responseCode = "204", description = "Skill deleted")
+    @ApiResponse(responseCode = "404", description = "Skill not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "This skill is used by a profile",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public void delete(@Parameter(description = "Skill id", example = "1") @PathVariable Long id) {
+        skillService.delete(id);
     }
 }

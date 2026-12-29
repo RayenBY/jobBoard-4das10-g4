@@ -10,4 +10,7 @@ import java.util.UUID;
 public interface UserProfileRepository extends JpaRepository<UserProfile, Long> {
 
     boolean existsByAccountId(UUID accountId);
+
+    /** True if at least one profile has this skill. */
+    boolean existsBySkillsSkillId(Long skillId);
 }
