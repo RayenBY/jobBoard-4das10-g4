@@ -1,0 +1,46 @@
+# MS2 with its own database and its monitoring. Run from this folder:  docker compose up -d --build
+# Eureka, the Gateway and RabbitMQ are the ones running on this PC (optional).
+services:
+  user-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: user_db
+    volumes:
+      - user-data:/var/lib/mysql   # the data survives docker compose down
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 5s
+      retries: 30
+
+  user-service:
+    build: .
+    ports: ["8082:8082"]
+    environment:
+      DB_HOST: user-db
+      DB_PASSWORD: root
+      EUREKA_URL: http://host.docker.internal:8761/eureka
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: localhost
+      RABBITMQ_HOST: host.docker.internal
+    depends_on:
+      user-db:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3001:3000"]   # 3000 is kept for the Next.js interface
+    volumes:
+      - ./monitoring/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./monitoring/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./monitoring/dashboard.json:/var/lib/grafana/dashboards/user-service.json:ro
+    depends_on: [prometheus]
+
+volumes:
+  user-data:

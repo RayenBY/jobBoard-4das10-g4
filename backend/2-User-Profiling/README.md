@@ -25,6 +25,7 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 | Informations du service (Actuator) | http://localhost:8082/actuator/info |
 | Métriques (Actuator) | http://localhost:8082/actuator/metrics |
 | Requêtes HTTP traitées (Actuator) | http://localhost:8082/actuator/metrics/http.server.requests |
+| Métriques pour Prometheus (Actuator) | http://localhost:8082/actuator/prometheus |
 | Niveaux de logs (Actuator) | http://localhost:8082/actuator/loggers |
 | 2e instance (port 8092) : test | http://localhost:8092/api/users/hello |
 | 2e instance (port 8092) : santé | http://localhost:8092/actuator/health |
@@ -111,7 +112,7 @@ eureka.client.fetch-registry=true
 eureka.client.healthcheck.enabled=true
 eureka.instance.prefer-ip-address=true
 
-management.endpoints.web.exposure.include=health,info,metrics,loggers
+management.endpoints.web.exposure.include=health,info,metrics,loggers,prometheus
 management.endpoint.health.show-details=always
 management.info.env.enabled=true
 
@@ -437,6 +438,38 @@ Attendre environ 90 secondes (sinon la Gateway répond `503`), puis ouvrir http:
 | `RABBITMQ_HOST` | `rabbitmq` |
 
 Dans Docker, `localhost` désigne le conteneur lui-même : on utilise donc le nom des services.
+
+## Monitoring : Prometheus et Grafana
+
+```
+MS2 (/actuator/prometheus) <- Prometheus lit les métriques toutes les 10 s <- Grafana les affiche
+```
+
+Lancer MS2, sa base MySQL, Prometheus et Grafana (depuis ce dossier) :
+
+```bash
+docker compose up -d --build
+```
+
+| Outil | Lien | Connexion |
+|---|---|---|
+| Swagger de MS2 | http://localhost:8082/swagger-ui/index.html | |
+| Prometheus (la cible `user-service` doit être `UP`) | http://localhost:9090/targets | |
+| Grafana, tableau de bord **MS2 - User / Profiling** | http://localhost:3001/d/user-service | `admin` / `admin` |
+
+Le tableau de bord est créé automatiquement : état du service, nombre de requêtes, erreurs `4xx` et `5xx`,
+requêtes par seconde, temps de réponse, mémoire Java et connexions MySQL.
+
+| Fichier | Rôle |
+|---|---|
+| `docker-compose.yml` | MS2, MySQL (avec un volume), Prometheus et Grafana |
+| `monitoring/prometheus.yml` | quel service lire, et à quelle fréquence |
+| `monitoring/grafana-datasource.yml`, `grafana-dashboards.yml` | branchent Grafana sur Prometheus et chargent le tableau |
+| `monitoring/dashboard.json` | le tableau de bord |
+
+> Ne pas lancer ce fichier en même temps que celui de `7-Scheduling Service` : il y aurait deux MS2, avec deux bases différentes.
+> Pour la même raison, arrêter MS2 dans IntelliJ avant (port `8082`).
+> Mots de passe de démonstration uniquement.
 
 ## Structure
 
