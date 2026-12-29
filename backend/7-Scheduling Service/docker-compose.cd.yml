@@ -1,0 +1,3 @@
+services:
+  scheduling-service:
+    image: ghcr.io/rayenby/scheduling-service:latest

@@ -1,4 +1,3 @@
-# Run from this folder:  docker compose up -d --build
 x-java-build: &java-build
   dockerfile_inline: |
     FROM maven:3.9-eclipse-temurin-17 AS build
@@ -89,6 +88,8 @@ services:
     image: grafana/grafana:11.3.0
     volumes:
       - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./monitoring/dashboard-provider.yml:/etc/grafana/provisioning/dashboards/ms7.yml:ro
+      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["3000:3000"]
 
 volumes:
