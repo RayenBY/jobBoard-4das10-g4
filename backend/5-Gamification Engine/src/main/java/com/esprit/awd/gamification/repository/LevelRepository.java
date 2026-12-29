@@ -12,4 +12,12 @@ public interface LevelRepository extends JpaRepository<Level, Long> {
 
     /** Le niveau juste au-dessus d'un seuil (le plus proche). */
     Optional<Level> findFirstByRequiredPointsGreaterThanOrderByRequiredPointsAsc(int points);
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
+    boolean existsByRequiredPoints(int requiredPoints);
+
+    boolean existsByRequiredPointsAndIdNot(int requiredPoints, Long id);
 }

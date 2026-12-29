@@ -51,6 +51,10 @@ Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut 
 | PUT | `/api/gamification/students/{studentId}/avatar/{avatarId}` | Ancienne URL, conservee pour compatibilite |
 | GET | `/api/gamification/leaderboard?limit=10` | Classement des etudiants (limit 1 a 100) |
 | GET | `/api/gamification/levels` · `/badges` · `/avatars` | Donnees de reference |
+| GET | `/api/gamification/levels/{id}` | Consulter un niveau (404 si inconnu) |
+| POST | `/api/gamification/levels` | Creer un niveau `{name, requiredPoints}` (409 si nom ou seuil deja pris) ; le niveau des etudiants est recalcule |
+| PUT | `/api/gamification/levels/{id}` | Modifier un niveau (le niveau de base a 0 point garde son seuil, 409 sinon) ; niveaux des etudiants recalcules |
+| DELETE | `/api/gamification/levels/{id}` | Supprimer un niveau, 204 ; 409 pour le niveau de base (0 point) ; niveaux des etudiants recalcules |
 | POST | `/api/gamification/badges` | Creer un badge `{name, description, condition}` (ex. `POINTS>=200` ou `ACTION:PEER_HELP>=3`) |
 | GET | `/api/gamification/badges/{id}` | Consulter un badge (404 si inconnu) |
 | PUT | `/api/gamification/badges/{id}` | Modifier un badge `{name, description, condition}` : badges deja obtenus conserves, nouveaux etudiants eligibles servis, 409 si le nom est pris |
@@ -187,9 +191,9 @@ Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais e
 
 ## Docker (lot 6B)
 
-Le service tourne dans un conteneur avec sa base H2 embarquee (rien d'autre a installer). Le `Dockerfile` copie simplement le jar : il faut donc compiler d'abord (`mvnw.cmd package -DskipTests`), ce qui evite tout telechargement Maven dans Docker.
+`docker compose up --build` (fichier `docker-compose.yml` a la racine du projet) lance dans un seul reseau Docker : RabbitMQ, Eureka, la Gateway et MS5. MS5 utilise sa base H2 embarquee (validee par l'enseignante), qui tourne dans le conteneur de MS5 : rien d'autre a installer. Les donnees sont en memoire et disparaissent a l'arret du conteneur ; les niveaux, badges et avatars par defaut sont recrees au demarrage. MS5 attend que RabbitMQ soit pret (healthcheck) avant de demarrer.
 
-Variables d'environnement utiles (valeurs par defaut = lancement local) :
+Variables d'environnement (valeurs par defaut = lancement local) :
 
 | Variable | Defaut | Role |
 |----------|--------|------|
@@ -198,19 +202,13 @@ Variables d'environnement utiles (valeurs par defaut = lancement local) :
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Identifiants RabbitMQ |
 | `SERVER_PORT` | `8085` | Port du service |
 
-Dans un conteneur, `localhost` designe le conteneur lui-meme : il faut donc fournir l'adresse des autres services.
+Le `Dockerfile` de MS5 copie simplement le jar : compiler d'abord (`mvnw.cmd package -DskipTests`) evite tout telechargement Maven dans Docker.
 
-Exemple sous Docker Desktop (Eureka, Gateway et RabbitMQ lances sur la machine) :
+Lancement complet (depuis la racine du projet) :
 
 ```
-mvnw.cmd package -DskipTests
-docker build -t gamification-service .
-docker run --rm --name ms5 -p 8085:8085 ^
-  -e EUREKA_URL=http://host.docker.internal:8761/eureka ^
-  -e RABBITMQ_HOST=host.docker.internal ^
-  -e EUREKA_INSTANCE_HOSTNAME=host.docker.internal ^
-  -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=false ^
-  gamification-service
+cd backend\0-Eureka-Server && mvnw.cmd package -DskipTests && cd ..\0-API-Gateway && mvnw.cmd package -DskipTests && cd "..\5-Gamification Engine" && mvnw.cmd package -DskipTests && cd ..\..
+docker compose up --build
 ```
 
-`EUREKA_INSTANCE_HOSTNAME` et `EUREKA_INSTANCE_PREFER_IP_ADDRESS` font que le service s'annonce a Eureka avec une adresse joignable depuis la machine (la Gateway lancee hors Docker). Dans un `docker-compose` ou tous les services sont dans le meme reseau Docker, ces deux variables ne sont pas necessaires : `EUREKA_URL=http://eureka:8761/eureka` et `RABBITMQ_HOST=rabbitmq` suffisent (noms des services du compose).
+Arret : `docker compose down`.
