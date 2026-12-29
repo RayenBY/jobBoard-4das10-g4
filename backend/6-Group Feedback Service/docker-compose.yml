@@ -1,0 +1,31 @@
+services:
+  feedback-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: feedback_db
+    ports: ["3307:3306"]
+    volumes:
+      - feedback-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 10s
+      retries: 20
+
+  feedback-service:
+    build: .
+    ports: ["8086:8086"]
+    environment:
+      MYSQL_HOST: feedback-db
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      EUREKA_URL: http://host.docker.internal:8761/eureka
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: localhost
+      RABBITMQ_HOST: host.docker.internal
+    depends_on:
+      feedback-db:
+        condition: service_healthy
+
+volumes:
+  feedback-data:
