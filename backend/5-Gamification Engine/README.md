@@ -184,3 +184,33 @@ Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais e
 - Consulter : interface RabbitMQ > Queues and Streams > `gamification.dead-letter` > **Get messages** (l'en-tete `x-death` donne la cause).
 - Si les queues existaient deja sans ces arguments, RabbitMQ refuse de les redeclarer (`PRECONDITION_FAILED`) : supprimer `gamification.queue` et `gamification.attendance` dans l'interface (bouton **Delete**), puis redemarrer MS5.
 
+
+## Docker (lot 6B)
+
+Le service tourne dans un conteneur avec sa base H2 embarquee (rien d'autre a installer). Le `Dockerfile` copie simplement le jar : il faut donc compiler d'abord (`mvnw.cmd package -DskipTests`), ce qui evite tout telechargement Maven dans Docker.
+
+Variables d'environnement utiles (valeurs par defaut = lancement local) :
+
+| Variable | Defaut | Role |
+|----------|--------|------|
+| `EUREKA_URL` | `http://localhost:8761/eureka` | Adresse du serveur Eureka |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` | RabbitMQ |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Identifiants RabbitMQ |
+| `SERVER_PORT` | `8085` | Port du service |
+
+Dans un conteneur, `localhost` designe le conteneur lui-meme : il faut donc fournir l'adresse des autres services.
+
+Exemple sous Docker Desktop (Eureka, Gateway et RabbitMQ lances sur la machine) :
+
+```
+mvnw.cmd package -DskipTests
+docker build -t gamification-service .
+docker run --rm --name ms5 -p 8085:8085 ^
+  -e EUREKA_URL=http://host.docker.internal:8761/eureka ^
+  -e RABBITMQ_HOST=host.docker.internal ^
+  -e EUREKA_INSTANCE_HOSTNAME=host.docker.internal ^
+  -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=false ^
+  gamification-service
+```
+
+`EUREKA_INSTANCE_HOSTNAME` et `EUREKA_INSTANCE_PREFER_IP_ADDRESS` font que le service s'annonce a Eureka avec une adresse joignable depuis la machine (la Gateway lancee hors Docker). Dans un `docker-compose` ou tous les services sont dans le meme reseau Docker, ces deux variables ne sont pas necessaires : `EUREKA_URL=http://eureka:8761/eureka` et `RABBITMQ_HOST=rabbitmq` suffisent (noms des services du compose).

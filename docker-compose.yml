@@ -1,0 +1,62 @@
+# Lancement de l'infrastructure + MS5 dans Docker, dans UN SEUL reseau (les conteneurs se joignent par leur nom).
+# Prerequis : compiler chaque jar une fois (mvnw.cmd package -DskipTests dans 0-Eureka-Server, 0-API-Gateway, 5-Gamification Engine).
+# Lancer : docker compose up --build        Arreter : docker compose down
+# Pour ajouter un autre microservice (MS1, MS2, ...), copier le bloc "gamification" en adaptant nom, dossier, port.
+#   Dans le conteneur : EUREKA_URL=http://eureka:8761/eureka , RABBITMQ_HOST=rabbitmq
+
+services:
+
+  rabbitmq:
+    image: rabbitmq:4.3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"      # interface http://localhost:15672 (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  eureka:
+    build:
+      context: ./backend/0-Eureka-Server
+      dockerfile_inline: |
+        FROM eclipse-temurin:17-jre
+        WORKDIR /app
+        COPY target/eureka-server-0.0.1-SNAPSHOT.jar app.jar
+        EXPOSE 8761
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    ports:
+      - "8761:8761"        # tableau de bord http://localhost:8761
+
+  gateway:
+    build:
+      context: ./backend/0-API-Gateway
+      dockerfile_inline: |
+        FROM eclipse-temurin:17-jre
+        WORKDIR /app
+        COPY target/gateway-0.0.1-SNAPSHOT.jar app.jar
+        EXPOSE 8089
+        ENTRYPOINT ["java", "-jar", "app.jar"]
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    ports:
+      - "8089:8089"        # http://localhost:8089 (Swagger : /swagger-ui.html)
+    depends_on:
+      - eureka
+
+  gamification:
+    build:
+      context: "./backend/5-Gamification Engine"
+    environment:
+      EUREKA_URL: http://eureka:8761/eureka
+      RABBITMQ_HOST: rabbitmq
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    ports:
+      - "8085:8085"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
