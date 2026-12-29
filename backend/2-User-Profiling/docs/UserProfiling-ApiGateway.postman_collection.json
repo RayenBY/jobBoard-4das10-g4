@@ -269,6 +269,25 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Supprimer le profil 1",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -338,6 +357,25 @@
               "path": [
                 "api",
                 "interests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Supprimer la competence 1 (409 si utilisee)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{ms2}}/api/skills/1",
+              "host": [
+                "{{ms2}}"
+              ],
+              "path": [
+                "api",
+                "skills",
+                "1"
               ]
             }
           },

@@ -78,8 +78,10 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | PUT | `/api/profiles/{id}` | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |
 | PUT | `/api/profiles/{id}/skills` | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
 | PUT | `/api/profiles/{id}/interests` | Remplacer les intérêts du profil (`200`, `400`, `404`) |
+| DELETE | `/api/profiles/{id}` | Supprimer un profil, avec ses compétences et intérêts (`204`, `404`) |
 | GET | `/api/skills` | Catalogue des compétences (`200`) |
 | POST | `/api/skills` | Ajouter une compétence au catalogue (`201`, `400`, `409`) |
+| DELETE | `/api/skills/{id}` | Supprimer une compétence du catalogue (`204`, `404`, `409` si un profil l'utilise) |
 | GET | `/api/interests` | Catalogue des intérêts (`200`) |
 
 ## Enregistrement dans Eureka (ce qui a été fait)
@@ -278,7 +280,7 @@ et entrée `springdoc.swagger-ui.urls[6]` = **User Profiling** dans le portail u
 | Hello via Gateway | `{{gateway}}/api/users/hello` |
 | Documentation OpenAPI via Gateway | `{{gateway}}/users/v3/api-docs` |
 | Hello direct (sans Gateway) | `http://localhost:8082/api/users/hello` |
-| Dossier *Profils* : création, consultation, modification, compétences, intérêts | `{{gateway}}/api/profiles...` |
+| Dossier *Profils* : création, consultation, modification, compétences, intérêts, suppression | `{{gateway}}/api/profiles...` |
 | Dossier *Catalogues* : compétences et intérêts | `{{ms2}}/api/skills`, `{{ms2}}/api/interests` |
 
 ## Atelier 3 - Communication synchrone (OpenFeign)
@@ -403,19 +405,38 @@ Les erreurs sont renvoyées au format `ProblemDetail` par `exception/GlobalExcep
 
 ## Tests
 
-19 tests, sans MySQL, Eureka ni RabbitMQ (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
+21 tests, sans MySQL, Eureka ni RabbitMQ (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
 
 | Classe | Type |
 |---|---|
 | `service/ProfileServiceTest` | tests unitaires avec Mockito (4) |
-| `ProfileApiIntegrationTest` | tests d'intégration avec MockMvc et H2 (11) |
+| `ProfileApiIntegrationTest` | tests d'intégration avec MockMvc et H2 (13) |
 | `ProfileUpdatedEventTest` | événement `profile.updated`, avec RabbitMQ simulé (4) |
 
 ## Docker
 
+Construire l'image (depuis ce dossier, sans installer Maven) :
+
 ```bash
 docker build -t user-service .
 ```
+
+Lancer MS2 dans Docker avec sa base MySQL, Eureka, la Gateway et RabbitMQ
+(depuis `backend/7-Scheduling Service`, dont le `docker-compose.yml` contient déjà MS2) :
+
+```bash
+docker compose up -d --build user-service gateway rabbitmq
+```
+
+Attendre environ 90 secondes (sinon la Gateway répond `503`), puis ouvrir http://localhost:8089/api/skills.
+
+| Variable | Valeur dans Docker |
+|---|---|
+| `DB_HOST` / `DB_PASSWORD` | `user-db` / `root` |
+| `EUREKA_URL` | `http://eureka:8761/eureka` |
+| `RABBITMQ_HOST` | `rabbitmq` |
+
+Dans Docker, `localhost` désigne le conteneur lui-même : on utilise donc le nom des services.
 
 ## Structure
 
