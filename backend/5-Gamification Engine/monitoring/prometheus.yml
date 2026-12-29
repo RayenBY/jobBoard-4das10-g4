@@ -1,0 +1,10 @@
+# Prometheus : collecte les metriques de MS5 toutes les 15 secondes.
+# "gamification" est le nom du service dans docker-compose.yml (adresse interne au reseau Docker).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'gamification-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['gamification:8085']

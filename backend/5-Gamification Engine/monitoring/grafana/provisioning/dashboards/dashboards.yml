@@ -1,0 +1,8 @@
+# Charge automatiquement les tableaux de bord du dossier /var/lib/grafana/dashboards.
+apiVersion: 1
+providers:
+  - name: 'gamification'
+    type: file
+    disableDeletion: false
+    options:
+      path: /var/lib/grafana/dashboards

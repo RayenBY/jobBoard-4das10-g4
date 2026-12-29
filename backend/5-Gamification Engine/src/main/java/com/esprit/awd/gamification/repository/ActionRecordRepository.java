@@ -10,6 +10,8 @@ public interface ActionRecordRepository extends JpaRepository<ActionRecord, Long
 
     long countByStudentIdAndActionType(Long studentId, ActionType actionType);
 
+    long countByActionType(ActionType actionType);
+
     boolean existsByEventId(String eventId);
 
     List<ActionRecord> findByStudentIdOrderByCreatedAtDesc(Long studentId);

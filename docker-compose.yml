@@ -1,8 +1,7 @@
-# Lancement de l'infrastructure + MS5 dans Docker, dans UN SEUL reseau (les conteneurs se joignent par leur nom).
+# docker compose up --build  lance : RabbitMQ, Eureka, Gateway, MS5 (base H2 embarquee), Prometheus et Grafana, dans UN reseau Docker.
 # Prerequis : compiler chaque jar une fois (mvnw.cmd package -DskipTests dans 0-Eureka-Server, 0-API-Gateway, 5-Gamification Engine).
-# Lancer : docker compose up --build        Arreter : docker compose down
-# Pour ajouter un autre microservice (MS1, MS2, ...), copier le bloc "gamification" en adaptant nom, dossier, port.
-#   Dans le conteneur : EUREKA_URL=http://eureka:8761/eureka , RABBITMQ_HOST=rabbitmq
+# Arreter : docker compose down      # Dans un conteneur, les services se joignent par leur NOM : eureka, rabbitmq...
+# Pour ajouter un autre microservice : copier le bloc "gamification" en adaptant nom, dossier, port.
 
 services:
 
@@ -60,3 +59,39 @@ services:
         condition: service_healthy
       eureka:
         condition: service_started
+
+  # Monitoring : Prometheus collecte /actuator/prometheus de MS5, Grafana affiche le tableau de bord
+  prometheus:
+    image: prom/prometheus
+    volumes:
+      - type: bind
+        source: "./backend/5-Gamification Engine/monitoring/prometheus.yml"
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+    ports:
+      - "9090:9090"        # http://localhost:9090/targets
+    depends_on:
+      - gamification
+
+  grafana:
+    image: grafana/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - type: bind
+        source: "./backend/5-Gamification Engine/monitoring/grafana/provisioning"
+        target: /etc/grafana/provisioning
+        read_only: true
+      - type: bind
+        source: "./backend/5-Gamification Engine/monitoring/grafana/dashboards"
+        target: /var/lib/grafana/dashboards
+        read_only: true
+    ports:
+      - "3000:3000"        # http://localhost:3000 (admin / admin)
+    depends_on:
+      - prometheus
+
+volumes:
+  grafana-data:

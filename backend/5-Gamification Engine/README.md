@@ -212,3 +212,21 @@ docker compose up --build
 ```
 
 Arret : `docker compose down`.
+
+## Monitoring : Prometheus et Grafana (lot 6E)
+
+- Dependance `micrometer-registry-prometheus` et endpoint `prometheus` expose : http://localhost:8085/actuator/prometheus
+- Metriques techniques (JVM, requetes HTTP) fournies par Spring Boot, plus **metriques metier** (classe `GamificationMetrics`, jauges lues dans la base a chaque collecte) :
+
+| Metrique | Sens |
+|----------|------|
+| `gamification_students` | Etudiants ayant un profil |
+| `gamification_points_distributed` | Somme des points de tous les etudiants |
+| `gamification_badges_awarded` | Badges obtenus |
+| `gamification_transactions` | Mouvements de points (ajouts et retraits) |
+| `gamification_teams` | Equipes |
+| `gamification_actions{type=...}` | Actions enregistrees, par type |
+
+- `docker compose up --build` lance aussi Prometheus (http://localhost:9090/targets, cible `gamification-service` en `UP`) et Grafana (http://localhost:3000, `admin` / `admin`). La source de donnees Prometheus et le tableau de bord **MS5 - Gamification Engine** sont crees automatiquement (dossier `monitoring/`).
+- Pour voir bouger les courbes : ajouter des points ou enregistrer des actions dans Swagger, puis regarder le tableau de bord (rafraichi toutes les 10 secondes).
+
