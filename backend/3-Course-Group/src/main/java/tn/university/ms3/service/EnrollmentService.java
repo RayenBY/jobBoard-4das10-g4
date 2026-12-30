@@ -1,0 +1,134 @@
+package tn.university.ms3.service;
+
+import feign.FeignException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tn.university.ms3.client.Ms2HelloClient;
+import tn.university.ms3.dto.EnrollmentResponse;
+import tn.university.ms3.event.CourseCompletedEvent;
+import tn.university.ms3.entity.Enrollment;
+import tn.university.ms3.entity.EnrollmentStatus;
+import tn.university.ms3.entity.OutboxEvent;
+import tn.university.ms3.entity.OutboxEventStatus;
+import tn.university.ms3.repository.CourseRepository;
+import tn.university.ms3.repository.EnrollmentRepository;
+import tn.university.ms3.repository.OutboxEventRepository;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Service
+public class EnrollmentService {
+
+    private final CourseRepository courseRepository;
+    private final EnrollmentRepository enrollmentRepository;
+    private final Ms2HelloClient ms2HelloClient;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
+
+    public EnrollmentService(CourseRepository courseRepository,
+                             EnrollmentRepository enrollmentRepository,
+                             Ms2HelloClient ms2HelloClient,
+                             OutboxEventRepository outboxEventRepository,
+                             ObjectMapper objectMapper) {
+        this.courseRepository = courseRepository;
+        this.enrollmentRepository = enrollmentRepository;
+        this.ms2HelloClient = ms2HelloClient;
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional
+    public EnrollmentResponse complete(Long enrollmentId) {
+        Enrollment enrollment = enrollmentRepository.findForCompletionById(enrollmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Enrollment not found"));
+
+        if (enrollment.getStatus() == EnrollmentStatus.COMPLETED
+                || enrollment.getStatus() == EnrollmentStatus.DROPPED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Enrollment cannot be completed from status " + enrollment.getStatus());
+        }
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Enrollment is not active");
+        }
+
+        LocalDateTime completedAt = LocalDateTime.now();
+        String eventId = UUID.randomUUID().toString();
+        CourseCompletedEvent event = new CourseCompletedEvent(
+                eventId, completedAt, enrollment.getId(), enrollment.getCourse().getId(), enrollment.getStudentId());
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not serialize CourseCompleted event", exception);
+        }
+
+        enrollment.setStatus(EnrollmentStatus.COMPLETED);
+        enrollment.setCompletedAt(completedAt);
+
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setEventId(eventId);
+        outboxEvent.setEventType("CourseCompleted");
+        outboxEvent.setPayload(payload);
+        outboxEvent.setStatus(OutboxEventStatus.PENDING);
+        outboxEvent.setCreatedAt(completedAt);
+        outboxEvent.setNextAttemptAt(completedAt);
+        outboxEventRepository.save(outboxEvent);
+
+        return toResponse(enrollment);
+    }
+
+    @Transactional
+    public EnrollmentResponse enroll(Long courseId, Long studentId) {
+        var course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
+
+        if (enrollmentRepository.existsByCourseIdAndStudentId(courseId, studentId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Student is already enrolled in this course");
+        }
+
+        verifyProfile(studentId);
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setCourse(course);
+        enrollment.setStudentId(studentId);
+        enrollment.setStatus(EnrollmentStatus.ACTIVE);
+
+        try {
+            Enrollment saved = enrollmentRepository.saveAndFlush(enrollment);
+            return toResponse(saved);
+        } catch (DataIntegrityViolationException exception) {
+            // The unique course/student constraint also protects simultaneous requests.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Student is already enrolled in this course", exception);
+        }
+    }
+
+    private void verifyProfile(Long studentId) {
+        try {
+            ms2HelloClient.verifyProfile(studentId);
+        } catch (FeignException exception) {
+            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Student profile not found: " + studentId, exception);
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "MS2 profile service could not verify student " + studentId, exception);
+        }
+    }
+
+    private EnrollmentResponse toResponse(Enrollment enrollment) {
+        return new EnrollmentResponse(
+                enrollment.getId(),
+                enrollment.getCourse().getId(),
+                enrollment.getStudentId(),
+                enrollment.getProgress(),
+                enrollment.getStatus(),
+                enrollment.getEnrolledAt(),
+                enrollment.getCompletedAt());
+    }
+}

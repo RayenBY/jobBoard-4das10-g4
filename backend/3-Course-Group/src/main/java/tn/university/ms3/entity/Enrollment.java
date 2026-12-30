@@ -1,7 +1,9 @@
 package tn.university.ms3.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
-@Entity @Table(name="enrollments")
+@Entity @Table(name="enrollments", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_enrollments_course_student", columnNames = {"course_id", "student_id"})
+})
 public class Enrollment {
  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
  // studentId est gere par MS2 : pas de cle etrangere entre bases.

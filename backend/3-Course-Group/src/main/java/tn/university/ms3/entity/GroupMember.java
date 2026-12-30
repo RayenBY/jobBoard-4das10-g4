@@ -1,7 +1,9 @@
 package tn.university.ms3.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
-@Entity @Table(name="group_members")
+@Entity @Table(name="group_members", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_group_members_group_user", columnNames = {"study_group_id", "user_id"})
+})
 public class GroupMember {
  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
  // userId est gere par MS2 : pas de cle etrangere entre bases de microservices.
