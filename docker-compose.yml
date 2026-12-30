@@ -90,11 +90,14 @@ services:
         ENTRYPOINT ["java", "-jar", "/app.jar"]
     environment:
       JAVA_TOOL_OPTIONS: *java-options
+      DB_URL: jdbc:h2:file:/app/data/gamification_db
       EUREKA_URL: http://eureka:8761/eureka
       RABBITMQ_HOST: rabbitmq
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
       KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
       KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    volumes:
+      - gamification-data:/app/data
     ports:
       - "8085:8085"
     depends_on:
@@ -414,5 +417,6 @@ volumes:
   clustering-data:
   feedback-data:
   scheduling-data:
+  gamification-data:
   grafana-data:
   student-cards-data:
