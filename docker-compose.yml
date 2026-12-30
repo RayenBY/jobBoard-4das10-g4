@@ -1,4 +1,4 @@
-# docker compose up --build  lance : RabbitMQ, Eureka, Gateway, MS5 (base H2 embarquee), Prometheus et Grafana, dans UN reseau Docker.
+# docker compose up --build  lance : RabbitMQ, Eureka, Gateway, Keycloak, MS5 (base H2 embarquee, securise), Prometheus et Grafana, dans UN reseau Docker.
 # Prerequis : compiler chaque jar une fois (mvnw.cmd package -DskipTests dans 0-Eureka-Server, 0-API-Gateway, 5-Gamification Engine).
 # Arreter : docker compose down      # Dans un conteneur, les services se joignent par leur NOM : eureka, rabbitmq...
 # Pour ajouter un autre microservice : copier le bloc "gamification" en adaptant nom, dossier, port.
@@ -45,6 +45,24 @@ services:
     depends_on:
       - eureka
 
+  # Keycloak : fournisseur d'identite. Le realm "jobboard" (roles ADMIN, TUTOR, STUDENT) est celui de l'equipe (dossier de MS7).
+  # Attention : le compose de MS7 lance aussi Keycloak sur 8180 ; ne pas lancer les deux en meme temps.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm --http-port=8180
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - type: bind
+        source: "./backend/7-Scheduling Service/keycloak"
+        target: /opt/keycloak/data/import
+        read_only: true
+    ports:
+      - "8180:8180"        # console http://localhost:8180 (admin / admin)
+
   gamification:
     build:
       context: "./backend/5-Gamification Engine"
@@ -52,12 +70,16 @@ services:
       EUREKA_URL: http://eureka:8761/eureka
       RABBITMQ_HOST: rabbitmq
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
     ports:
       - "8085:8085"
     depends_on:
       rabbitmq:
         condition: service_healthy
       eureka:
+        condition: service_started
+      keycloak:
         condition: service_started
 
   # Monitoring : Prometheus collecte /actuator/prometheus de MS5, Grafana affiche le tableau de bord

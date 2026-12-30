@@ -242,3 +242,43 @@ Arret : `docker compose down`.
 - `docker compose up --build` lance aussi Prometheus (http://localhost:9090/targets, cible `gamification-service` en `UP`) et Grafana (http://localhost:3000, `admin` / `admin`). La source de donnees Prometheus et le tableau de bord **MS5 - Gamification Engine** sont crees automatiquement (dossier `monitoring/`).
 - Pour voir bouger les courbes : ajouter des points ou enregistrer des actions dans Swagger, puis regarder le tableau de bord (rafraichi toutes les 10 secondes).
 
+## Securite : Keycloak (lot 8)
+
+MS5 est un **resource server** : il valide lui-meme le jeton JWT delivre par Keycloak (realm `jobboard`, partage par toute l'equipe : fichier `backend/7-Scheduling Service/keycloak/jobboard-realm.json`, client `jobboard-client`, roles `ADMIN`, `TUTOR`, `STUDENT`). Sans jeton : **401**. Avec un role insuffisant : **403**.
+
+| Action | Roles autorises |
+|--------|-----------------|
+| `GET /api/gamification/**` (lecture) | tout utilisateur connecte |
+| `POST /points`, `POST /actions` | TUTOR, ADMIN |
+| `PUT /students/{id}/avatar` (choisir son avatar) | STUDENT, ADMIN |
+| `POST` et `PUT /teams` | TUTOR, ADMIN |
+| `DELETE /teams/{id}` | ADMIN |
+| `POST`, `PUT`, `DELETE` sur `/badges`, `/levels`, `/avatars` | ADMIN |
+| `/api/gamification/hello`, `/actuator/health`, `/actuator/prometheus`, Swagger (`/swagger-ui/**`, `/v3/api-docs/**`), console H2 | public |
+
+Les evenements RabbitMQ (CourseCompleted, attendance.recorded, feedback.survey.completed) ne passent pas par HTTP : ils ne sont pas concernes.
+
+### Obtenir un jeton (utilisateurs de demonstration : `admin`, `tutor`, `student`, mot de passe = nom)
+
+Keycloak doit tourner : `docker compose up keycloak` (http://localhost:8180, admin / admin). Puis :
+
+```
+curl -s http://localhost:8180/realms/jobboard/protocol/openid-connect/token -d grant_type=password -d client_id=jobboard-client -d username=admin -d password=admin
+```
+
+Copier la valeur du champ `access_token`. Dans Swagger (MS5 http://localhost:8085/swagger-ui/index.html ou Gateway http://localhost:8089/swagger-ui.html), bouton **Authorize** : coller le jeton (sans le mot `Bearer`).
+
+Demonstration : sans jeton `GET /levels` donne 401 ; avec le jeton de `student`, `POST /badges` donne 403 ; avec le jeton de `admin`, il donne 201.
+
+### Configuration
+
+| Variable | Defaut | Role |
+|----------|--------|------|
+| `KEYCLOAK_ISSUER` | `http://localhost:8180/realms/jobboard` | Adresse publique de Keycloak (champ `iss` du jeton) |
+| `KEYCLOAK_JWKS` | `http://localhost:8180/realms/jobboard/protocol/openid-connect/certs` | Adresse utilisee par MS5 pour lire les cles publiques (dans Docker : `http://keycloak:8180/...`) |
+| `SECURITY_ENABLED` | `true` | `false` desactive l'authentification (developpement sans Keycloak) |
+
+- Roles : lus dans `realm_access.roles` du jeton et transformes en `ROLE_xxx` (classe `SecurityConfig`).
+- Communication synchrone : quand MS5 appelle MS2 avec OpenFeign, `FeignAuthInterceptor` transmet le jeton recu. Un autre service qui appelle MS5 (ex. MS6 vers `/students/{id}`) doit aussi transmettre l'en-tete `Authorization`.
+- Swagger : le schema `bearerAuth` (jeton JWT) est declare dans `OpenApiConfig`.
+
