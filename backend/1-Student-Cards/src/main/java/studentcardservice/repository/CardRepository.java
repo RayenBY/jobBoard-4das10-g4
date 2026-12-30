@@ -18,6 +18,9 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     boolean existsByUserId(String userId);
     Optional<Card> findByUserId(String userId);
 
+    // A program still used by a card cannot be deleted
+    boolean existsByProgramId(Long programId);
+
     boolean existsByCardNumber(String cardNumber);
 
     // Same checks, ignoring the card being updated
