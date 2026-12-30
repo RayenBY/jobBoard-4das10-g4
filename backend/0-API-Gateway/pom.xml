@@ -34,6 +34,15 @@
 			<artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
 			<version>3.0.3</version>
 		</dependency>
+		<!-- Keycloak : la Gateway verifie le token (OAuth2 Resource Server) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

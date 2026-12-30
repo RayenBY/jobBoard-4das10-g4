@@ -23,6 +23,7 @@ services:
     ports: ["8089:8089"]
     environment:
       SPRING_APPLICATION_JSON: '{"eureka.client.service-url.defaultZone":"http://eureka:8761/eureka/"}'
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
     depends_on: [eureka]
 
   rabbitmq:

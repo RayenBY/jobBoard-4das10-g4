@@ -98,6 +98,14 @@ class SecurityConfigTest {
     }
 
     @Test
+    void prometheusScrapeIsPublicButActuatorInfoRemainsAuthenticated() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus").accept(MediaType.TEXT_PLAIN))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void validJwtWithoutRecognizedSkilloomRoleReturns403() throws Exception {
         perform("valid-no-role", () -> get("/api/security-test"), status().isForbidden());
     }

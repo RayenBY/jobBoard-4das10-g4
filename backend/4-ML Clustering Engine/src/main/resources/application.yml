@@ -6,13 +6,44 @@ spring:
     name: ml-clustering-service   # utilisé par la gateway : lb://ml-clustering-service
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/clustering_db}
+      uri: ${MONGODB_URI:mongodb://localhost:27017/clustering_db?serverSelectionTimeoutMS=3000}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/jobboard}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/jobboard/protocol/openid-connect/certs}
+  cloud:
+    openfeign:
+      client:
+        config:
+          user-service:
+            connect-timeout: 2000
+            read-timeout: 5000
+          clustering-engine:
+            connect-timeout: 2000
+            read-timeout: 60000
+
+# Python engine (private: only this service calls it)
+clustering-engine:
+  url: ${ENGINE_URL:http://localhost:8094}
+
+# MS2 does not answer: 3 tries, then the run is FAILED
+resilience4j:
+  retry:
+    instances:
+      user-service:
+        max-attempts: 3
+        wait-duration: 1s
+        retry-exceptions:
+          - feign.RetryableException
+          - feign.FeignException$FeignServerException
 
 # Eureka Client
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
     healthcheck:

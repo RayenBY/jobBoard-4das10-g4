@@ -110,6 +110,14 @@ class CourseGroupControllerTest {
     }
 
     @Test
+    void updateCourseReturnsBadRequestForMalformedJson() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/courses/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Spring\",\"tutorId\":\"not-a-number\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void createCourseReturnsBadRequestForMalformedJson() throws Exception {
         mockMvc.perform(post("/api/courses")
                         .contentType(MediaType.APPLICATION_JSON)

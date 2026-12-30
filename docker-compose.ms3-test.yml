@@ -1,0 +1,102 @@
+services:
+  course-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: course_db
+      MYSQL_USER: ${MS3_TEST_DB_USER:?Définir MS3_TEST_DB_USER}
+      MYSQL_PASSWORD: ${MS3_TEST_DB_PASSWORD:?Définir MS3_TEST_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MS3_TEST_DB_ROOT_PASSWORD:?Définir MS3_TEST_DB_ROOT_PASSWORD}
+    volumes:
+      - ms3-test-mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping --protocol=tcp --host=127.0.0.1 --user=root --password=\"$${MYSQL_ROOT_PASSWORD}\" --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq-test:
+    image: rabbitmq:4.3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MS3_TEST_RABBIT_USER:?Définir MS3_TEST_RABBIT_USER}
+      RABBITMQ_DEFAULT_PASS: ${MS3_TEST_RABBIT_PASSWORD:?Définir MS3_TEST_RABBIT_PASSWORD}
+    volumes:
+      - ms3-test-rabbit-data:/var/lib/rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  course-group-service:
+    image: skilloom-ms3:test
+    build:
+      context: ./backend/3-Course-Group
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: "8083"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://course-db:3306/course_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: ${MS3_TEST_DB_USER:?Définir MS3_TEST_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MS3_TEST_DB_PASSWORD:?Définir MS3_TEST_DB_PASSWORD}
+      EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
+      EUREKA_CLIENT_FETCH_REGISTRY: "false"
+      RABBITMQ_HOST: rabbitmq-test
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${MS3_TEST_RABBIT_USER:?Définir MS3_TEST_RABBIT_USER}
+      RABBITMQ_PASSWORD: ${MS3_TEST_RABBIT_PASSWORD:?Définir MS3_TEST_RABBIT_PASSWORD}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/jobboard
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://host.docker.internal:8180/realms/jobboard/protocol/openid-connect/certs
+    ports:
+      - "18083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8083/actuator/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      course-db:
+        condition: service_healthy
+      rabbitmq-test:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./backend/3-Course-Group/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ms3-test-prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      course-group-service:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+    volumes:
+      - ms3-test-grafana-data:/var/lib/grafana
+      - ./backend/3-Course-Group/monitoring/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./backend/3-Course-Group/monitoring/grafana/provisioning/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/ms3.yml:ro
+      - ./backend/3-Course-Group/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+
+volumes:
+  ms3-test-mysql-data:
+  ms3-test-rabbit-data:
+  ms3-test-prometheus-data:
+  ms3-test-grafana-data:
