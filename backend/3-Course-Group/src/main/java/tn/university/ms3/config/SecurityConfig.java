@@ -55,9 +55,13 @@ public class SecurityConfig {
                             .hasAnyRole("TUTOR", "ADMIN");
                     authorize.requestMatchers(HttpMethod.PUT, "/api/groups/*/members")
                             .hasAnyRole("TUTOR", "ADMIN");
+                    authorize.requestMatchers(HttpMethod.POST, "/api/groups/*/publish")
+                            .hasAnyRole("TUTOR", "ADMIN");
                     authorize.requestMatchers(HttpMethod.POST, "/api/enrollments/*/complete")
                             .hasAnyRole("TUTOR", "ADMIN");
                     authorize.requestMatchers(HttpMethod.POST, "/api/courses/*/group-generation-requests")
+                            .hasRole("TUTOR");
+                    authorize.requestMatchers(HttpMethod.POST, "/api/group-generation-requests/*/groups")
                             .hasRole("TUTOR");
                     authorize.requestMatchers(HttpMethod.GET, "/api/group-generation-requests/**")
                             .hasRole("TUTOR");

@@ -61,7 +61,7 @@ public class CourseController {
                     required = true,
                     content = @Content(mediaType = "application/json", schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = Course.class),
                             examples = @ExampleObject(value = "{\"title\":\"Distributed Systems\",\"description\":\"Course overview\",\"subject\":\"Computer Science\",\"level\":\"Undergraduate\",\"tutorId\":4}")))
-            @RequestBody Course course) {
+            @Valid @RequestBody Course course) {
         return courseService.create(course);
     }
 
@@ -143,7 +143,7 @@ public class CourseController {
                     required = true,
                     content = @Content(mediaType = "application/json", schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = Course.class),
                             examples = @ExampleObject(value = "{\"title\":\"Distributed Systems\",\"description\":\"Updated course overview\",\"subject\":\"Computer Science\",\"level\":\"Undergraduate\"}")))
-            @RequestBody Course input) {
+            @Valid @RequestBody Course input) {
         return courseService.update(id, input);
     }
 

@@ -18,9 +18,11 @@ import tn.university.ms3.entity.Course;
 import tn.university.ms3.entity.Enrollment;
 import tn.university.ms3.entity.EnrollmentStatus;
 import tn.university.ms3.entity.GroupGenerationRequest;
+import tn.university.ms3.entity.StudyGroup;
 import tn.university.ms3.repository.CourseRepository;
 import tn.university.ms3.repository.EnrollmentRepository;
 import tn.university.ms3.repository.GroupGenerationRequestRepository;
+import tn.university.ms3.security.CurrentUser;
 
 @Service
 public class GroupGenerationService {
@@ -32,21 +34,25 @@ public class GroupGenerationService {
     private final EnrollmentRepository enrollmentRepository;
     private final GroupGenerationRequestRepository requestRepository;
     private final Ms4ClusteringClient ms4Client;
+    private final GeneratedGroupService generatedGroupService;
 
     public GroupGenerationService(CourseRepository courseRepository,
                                   EnrollmentRepository enrollmentRepository,
                                   GroupGenerationRequestRepository requestRepository,
-                                  Ms4ClusteringClient ms4Client) {
+                                  Ms4ClusteringClient ms4Client,
+                                  GeneratedGroupService generatedGroupService) {
         this.courseRepository = courseRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.requestRepository = requestRepository;
         this.ms4Client = ms4Client;
+        this.generatedGroupService = generatedGroupService;
     }
 
     public GroupGenerationRequestResponse create(Long courseId, GroupGenerationRequestBody request, String requester) {
         requireRequester(requester);
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
+        CurrentUser.requireCourseOwner(course);
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Generation request body is required");
         }
@@ -108,6 +114,29 @@ public class GroupGenerationService {
 
     public GroupGenerationAssignmentsResponse getAssignments(Long requestId, String requester) {
         GroupGenerationRequest local = findOwnedRequest(requestId, requester);
+        Ms4ClusteringClient.AssignmentsResponse assignments = fetchAssignments(local);
+        List<GroupGenerationAssignmentsResponse.Assignment> result = assignments.assignments() == null
+                ? List.of()
+                : assignments.assignments().stream()
+                        .map(a -> new GroupGenerationAssignmentsResponse.Assignment(
+                                a.userId(), a.clusterIndex(), a.groupIndex(), a.distance()))
+                        .toList();
+        return new GroupGenerationAssignmentsResponse(
+                local.getId(), local.getCourse().getId(), assignments.runId(), assignments.status(), result);
+    }
+
+    /** The tutor accepts the proposal of MS4: it becomes real study groups. */
+    public List<StudyGroup> createGroups(Long requestId, String requester) {
+        GroupGenerationRequest local = findOwnedRequest(requestId, requester);
+        Ms4ClusteringClient.AssignmentsResponse assignments = fetchAssignments(local);
+        if (assignments.assignments() == null || assignments.assignments().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "MS4 returned an invalid assignments response");
+        }
+        return generatedGroupService.save(local.getCourse().getId(), assignments.assignments());
+    }
+
+    private Ms4ClusteringClient.AssignmentsResponse fetchAssignments(GroupGenerationRequest local) {
         Ms4ClusteringClient.AssignmentsResponse assignments;
         try {
             assignments = ms4Client.getAssignments(local.getRunId());
@@ -118,14 +147,7 @@ public class GroupGenerationService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "MS4 returned an invalid assignments response");
         }
-        List<GroupGenerationAssignmentsResponse.Assignment> result = assignments.assignments() == null
-                ? List.of()
-                : assignments.assignments().stream()
-                        .map(a -> new GroupGenerationAssignmentsResponse.Assignment(
-                                a.userId(), a.clusterIndex(), a.groupIndex(), a.distance()))
-                        .toList();
-        return new GroupGenerationAssignmentsResponse(
-                local.getId(), local.getCourse().getId(), assignments.runId(), assignments.status(), result);
+        return assignments;
     }
 
     private List<Long> activeStudentIds(Long courseId) {

@@ -19,6 +19,7 @@ import tn.university.ms3.entity.StudyGroup;
 import tn.university.ms3.repository.CourseRepository;
 import tn.university.ms3.repository.GroupMemberRepository;
 import tn.university.ms3.repository.StudyGroupRepository;
+import tn.university.ms3.security.CurrentUser;
 
 @Service
 public class StudyGroupService {
@@ -69,6 +70,7 @@ public class StudyGroupService {
 
         StudyGroup group = studyGroupRepository.findWithCourseById(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Study group not found"));
+        CurrentUser.requireCourseOwner(group.getCourse());
         List<GroupMember> currentMembers = groupMemberRepository.findByStudyGroupId(groupId);
         Set<Long> currentUserIds = new HashSet<>();
         currentMembers.forEach(member -> currentUserIds.add(member.getUserId()));
@@ -76,6 +78,15 @@ public class StudyGroupService {
         List<AddGroupMemberRequest> newMembers = additions.stream()
                 .filter(member -> !currentUserIds.contains(member.userId()))
                 .toList();
+
+        long remaining = currentMembers.stream()
+                .filter(member -> !removeIds.contains(member.getUserId()))
+                .count();
+        if (!newMembers.isEmpty() && group.getCapacity() != null
+                && remaining + newMembers.size() > group.getCapacity()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The group is limited to " + group.getCapacity() + " members");
+        }
 
         // Verify every new profile before any database write is performed.
         newMembers.forEach(member -> verifyProfile(member.userId()));

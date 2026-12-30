@@ -54,6 +54,16 @@ class OutboxPublisherTest {
     }
 
     @Test
+    void groupPublishedUsesItsOwnRoutingKey() {
+        OutboxEvent event = event();
+        event.setEventType("GroupPublished");
+
+        outboxPublisher.publish(event);
+
+        verify(rabbitTemplate).send(eq("platform.events"), eq("group.published"), any(), any());
+    }
+
+    @Test
     void rabbitFailureLeavesEventPendingAndSchedulesRetry() {
         OutboxEvent event = event();
         org.mockito.Mockito.doThrow(new IllegalStateException("broker unavailable"))

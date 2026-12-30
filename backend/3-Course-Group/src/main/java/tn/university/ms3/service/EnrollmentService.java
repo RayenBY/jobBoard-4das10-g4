@@ -19,6 +19,7 @@ import tn.university.ms3.entity.OutboxEventStatus;
 import tn.university.ms3.repository.CourseRepository;
 import tn.university.ms3.repository.EnrollmentRepository;
 import tn.university.ms3.repository.OutboxEventRepository;
+import tn.university.ms3.security.CurrentUser;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -48,6 +49,7 @@ public class EnrollmentService {
         Enrollment enrollment = enrollmentRepository.findForCompletionById(enrollmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Enrollment not found"));
 
+        CurrentUser.requireCourseOwner(enrollment.getCourse());
         if (enrollment.getStatus() == EnrollmentStatus.COMPLETED
                 || enrollment.getStatus() == EnrollmentStatus.DROPPED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -88,6 +90,7 @@ public class EnrollmentService {
         var course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
 
+        requireOwnProfileForStudents(studentId);
         if (enrollmentRepository.existsByCourseIdAndStudentId(courseId, studentId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student is already enrolled in this course");
         }
@@ -106,6 +109,23 @@ public class EnrollmentService {
             // The unique course/student constraint also protects simultaneous requests.
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Student is already enrolled in this course", exception);
+        }
+    }
+
+    /** A student may only enroll themselves. A tutor or an admin may enroll any student. */
+    private void requireOwnProfileForStudents(Long studentId) {
+        if (!CurrentUser.isStudentOnly()) {
+            return;
+        }
+        Long myProfileId;
+        try {
+            myProfileId = ms2HelloClient.getMyProfile().id();
+        } catch (FeignException exception) {
+            throw Ms2FeignExceptionMapper.toResponseStatusException(
+                    exception, "This account has no student profile in MS2");
+        }
+        if (!studentId.equals(myProfileId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A student can only enroll themselves");
         }
     }
 

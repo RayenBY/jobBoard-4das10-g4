@@ -11,6 +11,7 @@ public class RabbitMQPublisherConfig {
 
     public static final String PLATFORM_EVENTS_EXCHANGE = "platform.events";
     public static final String COURSE_COMPLETED_ROUTING_KEY = "course.completed";
+    public static final String GROUP_PUBLISHED_ROUTING_KEY = "group.published";
 
     @Bean
     public TopicExchange platformEventsExchange() {
