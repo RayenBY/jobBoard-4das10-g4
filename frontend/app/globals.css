@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+
+  --color-canvas: #f5f8fe;
+  --color-surface: #ffffff;
+  --color-sunken: #edf2fc;
+  --color-line: #d9e2f3;
+  --color-line-strong: #8493b0;
+  --color-ink: #0f172a;
+  --color-soft: #4a5875;
+  --color-primary: #2563eb;
+  --color-primary-dark: #1d4ed8;
+  --color-primary-soft: #e4edff;
+  --color-amber: #f59e0b;
+  --color-amber-dark: #92400e;
+  --color-amber-soft: #fef3c7;
+  --color-success: #166534;
+  --color-success-soft: #dcfce7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --shadow-raised: 0 12px 32px -12px rgb(15 23 42 / 0.28);
+}
+
+/* One colour per thread: people and kinds of profile */
+:root {
+  --thread-0: #2563eb;
+  --thread-1: #b45309;
+  --thread-2: #be185d;
+  --thread-3: #0f766e;
+  --thread-4: #6d28d9;
+  --thread-5: #4d7c0f;
+  --thread-6: #0e7490;
+  --thread-7: #c2410c;
+}
+
+@layer base {
+  body { background: var(--color-canvas); color: var(--color-ink); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+  button, [type="submit"], summary, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(15 23 42 / 0.5); }
+}
+
+@layer components {
+  .control {
+    width: 100%; min-height: 46px; padding: 10px 14px; font-size: 16px; color: var(--color-ink);
+    background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: var(--radius-control);
+    transition: border-color 150ms ease-out;
+  }
+  .control:hover { border-color: var(--color-primary); }
+  .control[aria-invalid="true"] { border-color: var(--color-danger); }
+  textarea.control { min-height: 96px; resize: vertical; }
+}
+
+dialog[open] { animation: rise 180ms ease-out; }
+.toast { animation: rise 180ms ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
