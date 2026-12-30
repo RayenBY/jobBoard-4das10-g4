@@ -181,9 +181,21 @@ docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-
 
 Ordre de demarrage : RabbitMQ, Eureka, **MS5** (cree la queue), puis le producteur. Test sans producteur : dans l'interface RabbitMQ, **Queues and Streams > gamification.queue > Publish message** ; le texte apparait dans la console de MS5.
 
+### Evenement de MS6 : sondage cloture (`feedback.survey.completed`)
+
+Quand un sondage est cloture, MS6 publie un message sur `platform.events` (cle `feedback.survey.completed`) sans attendre de reponse ; MS5 le recoit quand il est pret. Une panne de MS5 n'empeche donc pas MS6 de cloturer un sondage : le message attend dans la file.
+
+- Queue : `gamification.feedback` (durable, avec queue morte), liee a `platform.events` avec la cle `feedback.survey.completed`.
+- Message (JSON) : `{ "eventId": "...", "surveyId": 1, "groupName": "Equipe 3", "responseCount": 4, "averageScore": 4.25 }`. Aucun identifiant d'etudiant : les reponses sont anonymes, les points vont a **l'equipe** et non a une personne.
+- `consumer/SurveyCompletedConsumer` + `service/TeamBonusService` : l'equipe est retrouvee avec `groupName` (par son nom, sans tenir compte des majuscules, ou par son numero : `Equipe 3`, `Groupe 3`, `Team 3`). Points = moyenne des scores x 10 (reglable avec `gamification.survey-points-per-score`), soit 10 a 50 points, enregistres dans la table `team_bonus`. Le total de l'equipe (`GET /teams/{id}` et classement) = points de ses membres + bonus d'equipe.
+- Doublons : un meme `eventId` n'est applique qu'une fois (contrainte d'unicite). Sondage sans reponse : aucun point.
+- Rejet vers la queue morte : message incomplet (`eventId`, `surveyId`, `groupName`, `responseCount`, `averageScore` obligatoires), moyenne hors de 0..5, ou aucune equipe ne correspond a `groupName`.
+- Type du message : MS6 envoie un en-tete `__TypeId__` qui designe une classe absente de MS5. Le convertisseur JSON utilise donc le type du parametre du `@RabbitListener` (`TypePrecedence.INFERRED`, valeur par defaut), verifie par un test.
+- Test manuel sans MS6 : dans RabbitMQ (http://localhost:15672), exchange `platform.events` > Publish message, `Routing key` = `feedback.survey.completed`, propriete `content_type` = `application/json`, corps ci-dessus ; l'equipe (`groupName`) doit exister dans MS5.
+
 ### Messages rejetes : queue morte (dead-letter)
 
-Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais est **rejete sans etre rejoue** ; il part dans `gamification.dead-letter` (via l'exchange `gamification.dlx`) au lieu d'etre perdu. Les queues `gamification.queue` et `gamification.attendance` portent les arguments `x-dead-letter-exchange` et `x-dead-letter-routing-key`.
+Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais est **rejete sans etre rejoue** ; il part dans `gamification.dead-letter` (via l'exchange `gamification.dlx`) au lieu d'etre perdu. Les queues `gamification.queue`, `gamification.attendance` et `gamification.feedback` portent les arguments `x-dead-letter-exchange` et `x-dead-letter-routing-key`.
 
 - Consulter : interface RabbitMQ > Queues and Streams > `gamification.dead-letter` > **Get messages** (l'en-tete `x-death` donne la cause).
 - Si les queues existaient deja sans ces arguments, RabbitMQ refuse de les redeclarer (`PRECONDITION_FAILED`) : supprimer `gamification.queue` et `gamification.attendance` dans l'interface (bouton **Delete**), puis redemarrer MS5.

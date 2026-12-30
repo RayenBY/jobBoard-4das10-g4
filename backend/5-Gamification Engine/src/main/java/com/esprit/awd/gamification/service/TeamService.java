@@ -9,6 +9,7 @@ import com.esprit.awd.gamification.dto.TeamResponse;
 import com.esprit.awd.gamification.exception.InvalidRequestException;
 import com.esprit.awd.gamification.model.Team;
 import com.esprit.awd.gamification.repository.PointTransactionRepository;
+import com.esprit.awd.gamification.repository.TeamBonusRepository;
 import com.esprit.awd.gamification.repository.TeamRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,13 +27,16 @@ public class TeamService {
     private final TeamRepository teamRepository;
 
     private final PointTransactionRepository transactionRepository;
+    private final TeamBonusRepository teamBonusRepository;
     private final GamificationService gamificationService;
 
     public TeamService(TeamRepository teamRepository,
                        PointTransactionRepository transactionRepository,
+                       TeamBonusRepository teamBonusRepository,
                        GamificationService gamificationService) {
         this.teamRepository = teamRepository;
         this.transactionRepository = transactionRepository;
+        this.teamBonusRepository = teamBonusRepository;
         this.gamificationService = gamificationService;
     }
 
@@ -65,7 +69,8 @@ public class TeamService {
     @Transactional(readOnly = true)
     public TeamResponse getTeamDetails(Long id) {
         Team team = getTeam(id);
-        int total = (int) Math.max(0, Math.min(Integer.MAX_VALUE, transactionRepository.sumPointsByTeamId(id)));
+        long sum = transactionRepository.sumPointsByTeamId(id) + teamBonusRepository.sumPointsByTeamId(id);
+        int total = (int) Math.max(0, Math.min(Integer.MAX_VALUE, sum));
         LevelProgress progress = gamificationService.computeProgress(total);
         return new TeamResponse(team.getId(), team.getName(), team.getEmblem(), total,
                 progress.level(), progress.nextLevel(), progress.pointsToNextLevel(), progress.progressPercent());
@@ -77,11 +82,15 @@ public class TeamService {
         if (limit < 1 || limit > GamificationService.MAX_PAGE_SIZE) {
             throw new InvalidRequestException("limit : doit etre compris entre 1 et " + GamificationService.MAX_PAGE_SIZE);
         }
-        Map<Long, Integer> totals = new HashMap<>();
+        Map<Long, Long> sums = new HashMap<>();
         for (Object[] row : transactionRepository.sumPointsGroupedByTeam()) {
-            long sum = ((Number) row[1]).longValue();
-            totals.put(((Number) row[0]).longValue(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, sum)));
+            sums.merge(((Number) row[0]).longValue(), ((Number) row[1]).longValue(), Long::sum);
         }
+        for (Object[] row : teamBonusRepository.sumPointsGroupedByTeam()) {
+            sums.merge(((Number) row[0]).longValue(), ((Number) row[1]).longValue(), Long::sum);
+        }
+        Map<Long, Integer> totals = new HashMap<>();
+        sums.forEach((teamId, sum) -> totals.put(teamId, (int) Math.max(0, Math.min(Integer.MAX_VALUE, sum))));
         List<Team> ranked = teamRepository.findAll().stream()
                 .sorted(Comparator.comparing((Team t) -> totals.getOrDefault(t.getId(), 0)).reversed()
                         .thenComparing(Team::getId))

@@ -36,6 +36,11 @@ public class RabbitMQConfig {
 
     public static final String ATTENDANCE_RECORDED_KEY = "attendance.recorded";
 
+    /** Queue de MS5 pour l'evenement feedback.survey.completed (MS6 Group Feedback). */
+    public static final String FEEDBACK_QUEUE = "gamification.feedback";
+
+    public static final String SURVEY_COMPLETED_KEY = "feedback.survey.completed";
+
     @Bean
     public Queue gamificationQueue() {
         return withDeadLetter(QueueBuilder.durable(GAMIFICATION_QUEUE));
@@ -44,6 +49,11 @@ public class RabbitMQConfig {
     @Bean
     public Queue attendanceQueue() {
         return withDeadLetter(QueueBuilder.durable(ATTENDANCE_QUEUE));
+    }
+
+    @Bean
+    public Queue feedbackQueue() {
+        return withDeadLetter(QueueBuilder.durable(FEEDBACK_QUEUE));
     }
 
     @Bean
@@ -84,7 +94,16 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(attendanceQueue).to(platformEvents).with(ATTENDANCE_RECORDED_KEY);
     }
 
-    /** Lit le corps JSON des messages (meme convertisseur que Student Cards). */
+    @Bean
+    public Binding feedbackSurveyBinding(Queue feedbackQueue, TopicExchange platformEvents) {
+        return BindingBuilder.bind(feedbackQueue).to(platformEvents).with(SURVEY_COMPLETED_KEY);
+    }
+
+    /**
+     * Lit le corps JSON des messages (meme convertisseur que Student Cards).
+     * Le type de l'objet est deduit du parametre du @RabbitListener (TypePrecedence INFERRED, valeur par defaut) :
+     * l'en-tete __TypeId__ envoye par un autre service (classe absente de MS5) est donc ignore.
+     */
     @Bean
     public MessageConverter jsonMessageConverter() {
         return new JacksonJsonMessageConverter();
