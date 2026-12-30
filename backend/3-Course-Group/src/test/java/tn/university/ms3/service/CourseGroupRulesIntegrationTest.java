@@ -98,6 +98,41 @@ class CourseGroupRulesIntegrationTest {
     }
 
     @Test
+    void theTutorSeesEveryEnrollmentAndAStudentOnlyTheirs() throws Exception {
+        long course = createCourse();
+        when(ms2Client.getMyProfile()).thenReturn(new Ms2HelloClient.ProfileDto(11L, "student-1"));
+        enroll(course, 11L, TUTOR).andExpect(status().isCreated());
+        enroll(course, 12L, TUTOR).andExpect(status().isCreated());
+        String url = "/api/courses/" + course + "/enrollments";
+
+        for (RequestPostProcessor manager : List.of(TUTOR, ADMIN)) {
+            mockMvc.perform(get(url).with(manager)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].studentId", containsInAnyOrder(11, 12)));
+        }
+        mockMvc.perform(get(url).with(STUDENT)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].studentId").value(11))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+        mockMvc.perform(get(url).with(OTHER_TUTOR)).andExpect(status().isForbidden());
+        mockMvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/courses/999999/enrollments").with(TUTOR)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aStudentWithoutProfileSeesNoEnrollment() throws Exception {
+        long course = createCourse();
+        enroll(course, 12L, TUTOR).andExpect(status().isCreated());
+        FeignException answer = org.mockito.Mockito.mock(FeignException.class);
+        when(ms2Client.getMyProfile()).thenThrow(answer);
+        String url = "/api/courses/" + course + "/enrollments";
+
+        when(answer.status()).thenReturn(404);
+        mockMvc.perform(get(url).with(STUDENT)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        when(answer.status()).thenReturn(503);
+        mockMvc.perform(get(url).with(STUDENT)).andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
     void onlyTheTutorOfTheCourseOrAnAdminManagesIt() throws Exception {
         long course = createCourse();
         String url = "/api/courses/" + course;

@@ -21,6 +21,7 @@ La configuration locale se trouve dans `src/main/resources/application.propertie
 | `PUT` | `/api/courses/{id}` | Modifier un cours |
 | `DELETE` | `/api/courses/{id}` | Supprimer un cours |
 | `GET` | `/api/courses/{id}/groups` | Lister les groupes d’un cours |
+| `GET` | `/api/courses/{id}/enrollments` | Lister les inscriptions : toutes pour le tuteur du cours ou un admin, seulement la sienne pour un étudiant |
 | `POST` | `/api/courses/{id}/enrollments` | Inscrire un étudiant après vérification MS2 |
 | `GET` | `/api/groups/{id}` | Lire un groupe |
 | `PUT` | `/api/groups/{id}/members` | Ajouter/retirer les membres explicitement indiqués |
@@ -97,7 +98,7 @@ MS4 ne fournit pas de clé d’idempotence pour la création. Si MS4 accepte un 
 
 ## Vérification
 
-- MS3 : `mvn clean test` — 88 tests réussis.
+- MS3 : `mvn clean test` — 90 tests réussis.
 - MS5 : tests ciblés `CourseCompletedConsumerTests` et `RabbitMQConfigTests` — 14 tests réussis. Ils utilisent H2 et testent directement le consommateur/la configuration, sans publication réelle au broker.
 - MS7 : `mvn test` — 3 tests réussis; ils utilisent H2 et désactivent les listeners Rabbit.
 - MS4 : `RunApiTest` — 23 tests réussis; les intégrations externes sont simulées. Les logs de test montrent que MongoDB local n’était pas disponible, mais le test est passé.

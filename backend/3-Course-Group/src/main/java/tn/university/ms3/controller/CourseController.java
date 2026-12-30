@@ -104,6 +104,21 @@ public class CourseController {
         return studyGroupService.findByCourseId(id);
     }
 
+    @GetMapping("/{id}/enrollments")
+    @Operation(summary = "List the enrollments of a course",
+            description = "The tutor of the course or an admin sees every enrollment. A student only sees their own.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Enrollments returned.", useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "401", description = "A valid Bearer token is required."),
+            @ApiResponse(responseCode = "403", description = "This course belongs to another tutor."),
+            @ApiResponse(responseCode = "404", description = "No course exists with this identifier."),
+            @ApiResponse(responseCode = "503", description = "MS2 is unavailable, so the student cannot be identified.")
+    })
+    public List<EnrollmentResponse> findEnrollmentsByCourseId(
+            @Parameter(description = "Numeric course identifier.", example = "1") @PathVariable Long id) {
+        return enrollmentService.findByCourse(id);
+    }
+
     @PostMapping("/{id}/enrollments")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Enroll a student", description = "Creates an ACTIVE enrollment after verifying the course and student profile.")

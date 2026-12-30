@@ -21,6 +21,7 @@ import tn.university.ms3.repository.EnrollmentRepository;
 import tn.university.ms3.repository.OutboxEventRepository;
 import tn.university.ms3.security.CurrentUser;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -109,6 +110,36 @@ public class EnrollmentService {
             // The unique course/student constraint also protects simultaneous requests.
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Student is already enrolled in this course", exception);
+        }
+    }
+
+    /** The tutor of the course or an admin sees every enrollment. A student only sees their own. */
+    @Transactional(readOnly = true)
+    public List<EnrollmentResponse> findByCourse(Long courseId) {
+        var course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
+        List<Enrollment> enrollments = enrollmentRepository.findByCourseId(courseId);
+
+        if (CurrentUser.isStudentOnly()) {
+            Long myProfileId = findMyProfileId();
+            return enrollments.stream()
+                    .filter(enrollment -> enrollment.getStudentId().equals(myProfileId))
+                    .map(this::toResponse)
+                    .toList();
+        }
+        CurrentUser.requireCourseOwner(course);
+        return enrollments.stream().map(this::toResponse).toList();
+    }
+
+    /** Profile of the caller in MS2, or null when this account has not created it yet. */
+    private Long findMyProfileId() {
+        try {
+            return ms2HelloClient.getMyProfile().id();
+        } catch (FeignException exception) {
+            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
+                return null;
+            }
+            throw Ms2FeignExceptionMapper.toResponseStatusException(exception, "Student profile not found");
         }
     }
 
