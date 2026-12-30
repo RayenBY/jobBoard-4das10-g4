@@ -39,6 +39,7 @@ services:
         ENTRYPOINT ["java", "-jar", "app.jar"]
     environment:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
     ports:
       - "8089:8089"        # http://localhost:8089 (Swagger : /swagger-ui.html)
