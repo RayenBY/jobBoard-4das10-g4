@@ -23,11 +23,6 @@ export async function answerSurvey(_: FormState, data: FormData): Promise<FormSt
   return state;
 }
 
-export async function createSurvey(_: FormState, data: FormData): Promise<FormState> {
-  const group = text(data, "groupId");
-  return run(() => api("/api/feedback/surveys", "POST", { title: text(data, "title"), groupName: group && `Group ${id(data, "groupId")}`, active: true }), "Sondage ouvert.");
-}
-
 export async function closeSurvey(_: FormState, data: FormData): Promise<FormState> {
   return run(async () => {
     const survey = await api<Survey>(`/api/feedback/surveys/${id(data)}`);
@@ -39,18 +34,30 @@ export async function deleteResponse(_: FormState, data: FormData): Promise<Form
   return run(() => api(`/api/feedback/surveys/${id(data, "surveyId")}/responses/${id(data)}`, "DELETE"), "Réponse supprimée.");
 }
 
-export async function saveFollowUp(_: FormState, data: FormData): Promise<FormState> {
-  const existing = data.get("id");
-  return run(async () => {
-    const note = { health: text(data, "health"), teacherNote: text(data, "teacherNote") };
-    if (existing) return api(`/api/feedback/groups/${id(data)}`, "PUT", { ...note, groupName: text(data, "groupName") });
-    const team = await api<{ id: number; name: string }>(`/api/gamification/teams/${id(data, "groupId")}`);
-    return api("/api/feedback/groups", "POST", { ...note, groupId: team.id, groupName: team.name });
-  }, "Suivi enregistré.", { 409: "Ce groupe a déjà un suivi." });
+const ROLE_REFUSED = "Votre rôle ne permet pas cette action. Connectez-vous avec un compte tuteur ou administrateur.";
+
+/** MS6 reads the points of the team in MS5: 404 if there is no such team, 503 if MS5 does not answer. */
+export async function createFollowUp(_: FormState, data: FormData): Promise<FormState> {
+  return run(() => api("/api/feedback/groups", "POST", {
+    groupName: text(data, "groupName"), groupId: id(data, "groupId"), health: text(data, "health"), teacherNote: text(data, "teacherNote"),
+  }), "Suivi créé.", {
+    400: "Indiquez le nom du groupe et l'identifiant de l'équipe (un nombre).",
+    403: ROLE_REFUSED,
+    404: "Aucune équipe ne correspond à cet identifiant.",
+    409: "Ce groupe existe déjà dans le suivi. Choisissez un autre nom.",
+    503: "Le service des équipes ne répond pas. Réessayez plus tard.",
+  });
+}
+
+/** Only the health and the note change: the name identifies the follow-up. */
+export async function updateFollowUp(_: FormState, data: FormData): Promise<FormState> {
+  return run(() => api(`/api/feedback/groups/${id(data)}`, "PUT", {
+    groupName: text(data, "groupName"), health: text(data, "health"), teacherNote: text(data, "teacherNote"),
+  }), "Suivi enregistré.", { 403: ROLE_REFUSED, 404: "Ce suivi n'existe plus." });
 }
 
 export async function deleteFollowUp(_: FormState, data: FormData): Promise<FormState> {
-  return run(() => api(`/api/feedback/groups/${id(data)}`, "DELETE"), "Suivi supprimé.");
+  return run(() => api(`/api/feedback/groups/${id(data)}`, "DELETE"), "Suivi supprimé.", { 403: ROLE_REFUSED, 404: "Ce suivi n'existe plus." });
 }
 
 export async function chooseAvatar(_: FormState, data: FormData): Promise<FormState> {
