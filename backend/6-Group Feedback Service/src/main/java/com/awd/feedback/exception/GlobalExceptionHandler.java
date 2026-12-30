@@ -31,7 +31,7 @@ public class GlobalExceptionHandler {
                         "detail", String.valueOf(ex.getMessage())));
     }
 
-    // MS5 arrete mais encore present dans le cache : connexion refusee, 503
+    // MS5 arrete mais encore present dans le cache, ou timeout : connexion refusee, 503
     @ExceptionHandler(RetryableException.class)
     public ResponseEntity<Map<String, String>> handleUnavailable(RetryableException ex) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -47,5 +47,14 @@ public class GlobalExceptionHandler {
                 .body(Map.of(
                         "error", "Reponse distante illisible",
                         "detail", String.valueOf(ex.getMessage())));
+    }
+
+    // Toute autre erreur de MS5 (401, 403, 500...) : MS5 a repondu, mais pas comme attendu : 502
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<Map<String, String>> handleOtherFeign(FeignException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of(
+                        "error", "Reponse inattendue du service distant",
+                        "detail", "statut distant " + ex.status()));
     }
 }
