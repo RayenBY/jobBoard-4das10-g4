@@ -199,6 +199,28 @@ class StudyGroupServiceTest {
     }
 
     @Test
+    void forbiddenProfileVerificationIsReturnedAsForbiddenWithoutSavingMembers() {
+        StudyGroup group = group(3L);
+        when(studyGroupRepository.findWithCourseById(3L)).thenReturn(Optional.of(group));
+        when(groupMemberRepository.findByStudyGroupId(3L)).thenReturn(List.of());
+        FeignException forbidden = org.mockito.Mockito.mock(FeignException.class);
+        when(forbidden.status()).thenReturn(403);
+        doThrow(forbidden).when(ms2HelloClient).verifyProfile(99L);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> studyGroupService.updateMembers(
+                        3L, new UpdateGroupMembersRequest(
+                                List.of(new AddGroupMemberRequest(99L, MemberRole.MEMBER)), List.of())));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(groupMemberRepository, never()).saveAll(
+                org.mockito.ArgumentMatchers.<Iterable<GroupMember>>any());
+        verify(groupMemberRepository, never()).deleteAll(
+                org.mockito.ArgumentMatchers.<Iterable<GroupMember>>any());
+    }
+
+    @Test
     void missingGroupReturnsNotFoundBeforeProfileVerification() {
         when(studyGroupRepository.findWithCourseById(3L)).thenReturn(Optional.empty());
 

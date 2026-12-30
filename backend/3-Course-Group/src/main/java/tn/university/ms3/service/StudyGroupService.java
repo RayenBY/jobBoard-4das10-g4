@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tn.university.ms3.client.Ms2HelloClient;
+import tn.university.ms3.client.Ms2FeignExceptionMapper;
 import tn.university.ms3.dto.AddGroupMemberRequest;
 import tn.university.ms3.dto.GroupMemberResponse;
 import tn.university.ms3.dto.UpdateGroupMembersRequest;
@@ -135,12 +136,8 @@ public class StudyGroupService {
         try {
             ms2HelloClient.verifyProfile(userId);
         } catch (FeignException exception) {
-            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Profile not found: " + userId, exception);
-            }
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "MS2 profile service could not verify user " + userId, exception);
+            throw Ms2FeignExceptionMapper.toResponseStatusException(
+                    exception, "Profile not found: " + userId);
         }
     }
 

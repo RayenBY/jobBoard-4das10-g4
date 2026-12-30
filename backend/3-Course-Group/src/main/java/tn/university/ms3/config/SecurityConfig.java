@@ -57,6 +57,10 @@ public class SecurityConfig {
                             .hasAnyRole("TUTOR", "ADMIN");
                     authorize.requestMatchers(HttpMethod.POST, "/api/enrollments/*/complete")
                             .hasAnyRole("TUTOR", "ADMIN");
+                    authorize.requestMatchers(HttpMethod.POST, "/api/courses/*/group-generation-requests")
+                            .hasRole("TUTOR");
+                    authorize.requestMatchers(HttpMethod.GET, "/api/group-generation-requests/**")
+                            .hasRole("TUTOR");
                     authorize.requestMatchers("/api/**")
                             .hasAnyRole(SKILLOOM_ROLES.toArray(String[]::new));
                     authorize.anyRequest().authenticated();

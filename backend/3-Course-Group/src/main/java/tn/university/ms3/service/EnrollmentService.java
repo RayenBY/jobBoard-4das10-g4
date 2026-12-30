@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tn.university.ms3.client.Ms2HelloClient;
+import tn.university.ms3.client.Ms2FeignExceptionMapper;
 import tn.university.ms3.dto.EnrollmentResponse;
 import tn.university.ms3.event.CourseCompletedEvent;
 import tn.university.ms3.entity.Enrollment;
@@ -112,12 +113,8 @@ public class EnrollmentService {
         try {
             ms2HelloClient.verifyProfile(studentId);
         } catch (FeignException exception) {
-            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Student profile not found: " + studentId, exception);
-            }
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "MS2 profile service could not verify student " + studentId, exception);
+            throw Ms2FeignExceptionMapper.toResponseStatusException(
+                    exception, "Student profile not found: " + studentId);
         }
     }
 
