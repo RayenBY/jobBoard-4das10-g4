@@ -41,6 +41,8 @@ public class SecurityConfig {
                             new AntPathRequestMatcher("/actuator/health", HttpMethod.GET.name()),
                             new AntPathRequestMatcher("/actuator/health/**", HttpMethod.GET.name()))
                             .permitAll();
+                    authorize.requestMatchers(new AntPathRequestMatcher(
+                            "/actuator/prometheus", HttpMethod.GET.name())).permitAll();
                     if (swaggerPublic) {
                         authorize.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                                 .permitAll();

@@ -16,4 +16,9 @@ public class SecurityProbeController {
     public String apiDocs() {
         return "{}";
     }
+
+    @GetMapping(value = "/actuator/prometheus", produces = MediaType.TEXT_PLAIN_VALUE)
+    public String prometheus() {
+        return "ms3_test_metric 1\n";
+    }
 }

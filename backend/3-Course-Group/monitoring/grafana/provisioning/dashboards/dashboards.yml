@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: MS3 dashboards
+    orgId: 1
+    folder: MS3
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false
