@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { MessageSquareText, Plus } from "lucide-react";
-import { ActionForm, Field, Modal, Select, Submit } from "@/components/form";
+import { MessageSquareText } from "lucide-react";
 import { Card, Empty, PageHeader, RowLink, ServiceError, Tag } from "@/components/ui";
-import { createSurvey } from "@/lib/actions/feedback";
 import { load } from "@/lib/api";
 import { answeredSurveys, groupOfSurvey, visibleSessions } from "@/lib/data";
 import { shortDate } from "@/lib/dates";
@@ -24,21 +22,10 @@ export default async function SurveysPage() {
     { title: student ? "À vous de répondre" : "Ouverts", items: shown.filter((s) => s.active && !(student && answered.has(s.id))) },
     { title: student ? "Répondus ou fermés" : "Fermés", items: shown.filter((s) => !s.active || (student && answered.has(s.id))) },
   ].filter((list) => list.items.length > 0);
-  const kickoffs = (sessions.data ?? []).filter((s) => s.type === "KICKOFF");
 
   return (
     <>
-      <PageHeader title="Sondages" intro={student ? "Vos réponses sont anonymes : votre tuteur ne voit que la note et le commentaire." : "Un sondage s'ouvre tout seul quand une séance se termine. Le fermer envoie un bonus à l'équipe."}>
-        {!student && (
-          <Modal look="primary" button={<><Plus className="size-5" aria-hidden="true" />Nouveau sondage</>} title="Nouveau sondage">
-            <ActionForm action={createSurvey} className="flex flex-col gap-4">
-              <Field label="Question" name="title" required maxLength={255} />
-              <Select label="Pour" name="groupId" placeholder="Tous les étudiants" options={kickoffs.map((k) => ({ value: k.groupId, text: k.title.replace("Kickoff - ", "") }))} />
-              <Submit>Ouvrir le sondage</Submit>
-            </ActionForm>
-          </Modal>
-        )}
-      </PageHeader>
+      <PageHeader title="Sondages" intro={student ? "Vos réponses sont anonymes : votre tuteur ne voit que la note et le commentaire." : "Un sondage s'ouvre tout seul quand une séance se termine. Le fermer envoie un bonus à l'équipe."} />
       <ServiceError of={surveys} name="Sondages" />
       <div className="flex flex-col gap-5">
         {lists.map((list) => (
@@ -55,7 +42,7 @@ export default async function SurveysPage() {
             </ul>
           </Card>
         ))}
-        {lists.length === 0 && !surveys.error && <Empty icon={MessageSquareText} title="Aucun sondage">{student ? "Un sondage s'ouvre après chaque séance de votre groupe." : "Terminez une séance, ou ouvrez un sondage vous-même."}</Empty>}
+        {lists.length === 0 && !surveys.error && <Empty icon={MessageSquareText} title="Aucun sondage">{student ? "Un sondage s'ouvre après chaque séance de votre groupe." : "Un sondage apparaît ici dès qu'une séance est terminée."}</Empty>}
       </div>
     </>
   );
