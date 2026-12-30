@@ -1,0 +1,479 @@
+{
+  "info": {
+    "name": "MS4 - ML Clustering Engine",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Avec 12 profils dans MS2 : python docs/demo_students.py"
+  },
+  "item": [
+    {
+      "name": "Keycloak (a lancer en premier)",
+      "item": [
+        {
+          "name": "Token de student (STUDENT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "jobboard-client",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "student",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "student",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloak}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "description": "Le token est garde et ajoute aux autres requetes."
+          }
+        },
+        {
+          "name": "Token de tutor (TUTOR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "jobboard-client",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "tutor",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "tutor",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloak}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "description": "Le token est garde et ajoute aux autres requetes."
+          }
+        },
+        {
+          "name": "Token de admin (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "jobboard-client",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "admin",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloak}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "description": "Le token est garde et ajoute aux autres requetes."
+          }
+        },
+        {
+          "name": "Sans token (401)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Generation de groupes (token de tutor)",
+      "item": [
+        {
+          "name": "Lancer une generation (202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseId\": 12,\n  \"studentIds\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6,\n    7,\n    8,\n    9,\n    10,\n    11,\n    12\n  ],\n  \"groupCount\": 3,\n  \"criteria\": {\n    \"academicLevel\": 0.4,\n    \"skills\": 0.4,\n    \"learningStyle\": 0.2\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('runId', pm.response.json().runId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statut de la generation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/{{runId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "{{runId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Groupes proposes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/{{runId}}/assignments",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "{{runId}}",
+                "assignments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Profils types",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/{{runId}}/clusters",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "{{runId}}",
+                "clusters"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Qualite",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/{{runId}}/quality",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "{{runId}}",
+                "quality"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Historique",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trop de groupes (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseId\": 12,\n  \"studentIds\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6,\n    7,\n    8,\n    9,\n    10,\n    11,\n    12\n  ],\n  \"groupCount\": 99,\n  \"criteria\": {\n    \"academicLevel\": 0.4,\n    \"skills\": 0.4,\n    \"learningStyle\": 0.2\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Generation inconnue (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/abc",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "abc"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Supprimer (403 avec tutor, 204 avec admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/ml-clustering/runs/{{runId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "ml-clustering",
+                "runs",
+                "{{runId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Test",
+      "item": [
+        {
+          "name": "Hello",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/clustering/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "clustering",
+                "hello"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8089"
+    },
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8180/realms/jobboard"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    }
+  ]
+}

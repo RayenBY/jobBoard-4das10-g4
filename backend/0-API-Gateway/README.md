@@ -51,6 +51,20 @@ springdoc.swagger-ui.urls[M].url=/mon-service/v3/api-docs
 
 > Avec Spring Cloud 2025.x, le préfixe des propriétés est `spring.cloud.gateway.server.webflux.` (et non `spring.cloud.gateway.`).
 
+## Sécurité (Keycloak)
+
+La Gateway vérifie le token (signature, émetteur, date) et le transmet au microservice, qui vérifie le rôle.
+Sans token valide, elle répond `401`. Seuls le portail Swagger et les documentations OpenAPI restent ouverts (`SecurityConfig`).
+
+| Variable | Valeur par défaut |
+|---|---|
+| `KEYCLOAK_ISSUER` | `http://localhost:8180/realms/jobboard` |
+| `KEYCLOAK_JWKS` (clés publiques) | `http://localhost:8180/realms/jobboard/protocol/openid-connect/certs` |
+
+> Dans Docker, `KEYCLOAK_JWKS` doit utiliser le nom du service : `http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs`.
+
+Postman : lancer d'abord une requête du dossier **Keycloak**. Le token est ensuite ajouté à toutes les autres.
+
 ## Load balancing
 
 - Par défaut : **Round Robin** (alternance stricte entre instances).

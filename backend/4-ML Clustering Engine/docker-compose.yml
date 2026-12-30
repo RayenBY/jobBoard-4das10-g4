@@ -1,3 +1,6 @@
+# MS4 complete: service, Python engine, MongoDB and the page of the teacher.
+# Run from this folder:  docker compose up -d --build
+# Eureka, the Gateway, Keycloak and MS2 are the ones running on this PC.
 services:
   clustering-db:
     image: mongo:7
@@ -6,6 +9,49 @@ services:
       - "27017:27017"
     volumes:
       - clustering_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 20
+
+  # Private part of MS4: only for this PC, not in Eureka and not in the Gateway
+  clustering-engine:
+    build: ./engine
+    ports:
+      - "127.0.0.1:8094:8094"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8094/health')"]
+      interval: 5s
+      retries: 20
+
+  ml-clustering-service:
+    build: .
+    ports:
+      - "8084:8084"
+    environment:
+      MONGODB_URI: mongodb://clustering-db:27017/clustering_db?serverSelectionTimeoutMS=3000
+      ENGINE_URL: http://clustering-engine:8094
+      EUREKA_URL: http://host.docker.internal:8761/eureka/
+      EUREKA_INSTANCE_PREFERIPADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: localhost
+      # From a container, the "localhost" of MS2 in Eureka would be this container.
+      # Remove this line when MS2 is in the same docker-compose.yml: Eureka is enough.
+      USER_SERVICE_URL: http://host.docker.internal:8082
+      KEYCLOAK_JWKS: http://host.docker.internal:8180/realms/jobboard/protocol/openid-connect/certs
+    depends_on:
+      clustering-db:
+        condition: service_healthy
+      clustering-engine:
+        condition: service_healthy
+
+  # http://localhost:8501
+  clustering-ui:
+    build: ./ui
+    ports:
+      - "8501:8501"
+    environment:
+      GATEWAY_URL: http://host.docker.internal:8089
+      KEYCLOAK_TOKEN_URL: http://host.docker.internal:8180/realms/jobboard/protocol/openid-connect/token
 
 volumes:
   clustering_data:
