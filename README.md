@@ -30,7 +30,8 @@ Une plateforme d’apprentissage construite autour de **7 microservices Spring B
 | API Gateway (`backend/0-API-Gateway`) : routes `lb://`, load balancing, Swagger unifié | ✅ Fait |
 | Microservices : client Eureka, Actuator, Swagger, route dans la Gateway | ✅ MS1 (Student Cards) à MS7 |
 | Logique métier (entités, endpoints, OpenFeign) | 🟡 En cours selon les services |
-| Config Server, Keycloak, RabbitMQ, Docker Compose, Frontend | ⬜ À faire |
+| Keycloak, RabbitMQ, Docker Compose (tout le projet), site web Next.js | ✅ Fait |
+| Config Server | ⬜ À faire |
 
 ---
 
@@ -122,7 +123,7 @@ Les consommateurs seront **idempotents** : chaque événement contient un `event
 - **Sécurité :** Keycloak, OAuth2 / JWT.
 - **Messagerie :** RabbitMQ.
 - **Bases de données :** MySQL / MariaDB (XAMPP en local), PostgreSQL, MongoDB, H2.
-- **Frontend :** application Web (Angular / React).
+- **Frontend :** application Web Next.js (React, TypeScript, Tailwind CSS), dossier `frontend/`.
 - **DevOps :** Docker, Docker Compose, Git / GitHub, Postman.
 
 ---
@@ -136,7 +137,7 @@ Les consommateurs seront **idempotents** : chaque événement contient un `event
 - MongoDB pour MS4, Python 3.10+ pour le moteur ML.
 - Node.js pour l'application Web.
 
-### Lancer en local (en attendant Docker Compose)
+### Lancer en local (sans Docker)
 
 Ordre de démarrage :
 
@@ -145,24 +146,32 @@ Ordre de démarrage :
 3. **Microservices** : depuis IntelliJ (bouton ▶), ou depuis `backend/0-Eureka-Server` :
    `.\mvnw.cmd -f "..\<dossier-du-service>\pom.xml" spring-boot:run`.
 4. **API Gateway** : depuis `backend/0-API-Gateway`, `.\mvnw.cmd spring-boot:run "-Dmaven.test.skip=true"`.
-5. **Application Web**.
+5. **Application Web** : depuis `frontend`, `npm install` puis `npm run dev` → http://localhost:4000.
 
 > Pour arrêter MySQL, utilisez le bouton **Stop** de XAMPP : un arrêt brutal (fermeture du PC ou de XAMPP sans Stop)
 > peut corrompre les tables système de MariaDB et l'empêcher de redémarrer.
 
-### Lancer avec Docker Compose (à faire)
+### Lancer avec Docker Compose
+
+Une seule commande, à la racine du projet. Rien à compiler avant ; le premier lancement est long (téléchargement des librairies).
+Arrêter d'abord les services lancés depuis IntelliJ : ils utilisent les mêmes ports.
 
 ```bash
 docker compose up -d --build     # construire et démarrer toute l'infrastructure
 docker compose logs -f           # consulter les logs
 docker compose down              # arrêter les conteneurs
 docker compose down -v           # arrêter et supprimer les volumes (bases de données)
+docker compose --profile demo run --rm demo-data   # ajouter des données de démonstration (6 étudiants, 2 cours)
 ```
+
+Site web : http://localhost:4000. Comptes : `tutor`, `student`, `admin` (mot de passe = nom d'utilisateur), et `amira`, `yassine`,
+`ines`, `karim`, `salma` avec les données de démonstration.
 
 ### URLs utiles
 
 | Composant | URL |
 |-----------|-----|
+| **Site web** | [http://localhost:4000](http://localhost:4000) |
 | API Gateway | [http://localhost:8089](http://localhost:8089) |
 | **Swagger unifié** (tous les services) | [http://localhost:8089/swagger-ui.html](http://localhost:8089/swagger-ui.html) |
 | Tableau de bord Eureka | [http://localhost:8761](http://localhost:8761) |
@@ -225,7 +234,7 @@ Les rôles prévus sont :
 ├── documentation/
 │   ├── diagrams/                   # architecture, diagrammes de classes (PNG + microservices.drawio)
 │   └── presentation/               # document technique, présentation, images
-├── frontend/
+├── frontend/                       # site web Next.js (tous les services)
 └── README.md
 ```
 
