@@ -1,11 +1,13 @@
 package tn.university.ms3.service;
 
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tn.university.ms3.entity.Course;
 import tn.university.ms3.repository.CourseRepository;
+import tn.university.ms3.security.CurrentUser;
 
 @Service
 public class CourseService {
@@ -18,6 +20,7 @@ public class CourseService {
 
     public Course create(Course course) {
         course.setId(null);
+        course.setOwnerAccountId(CurrentUser.accountId());
         return courseRepository.save(course);
     }
 
@@ -32,6 +35,7 @@ public class CourseService {
 
     public Course update(Long id, Course input) {
         Course course = findById(id);
+        CurrentUser.requireCourseOwner(course);
         course.setTitle(input.getTitle());
         course.setDescription(input.getDescription());
         course.setSubject(input.getSubject());
@@ -43,6 +47,12 @@ public class CourseService {
         if (!courseRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
         }
-        courseRepository.deleteById(id);
+        courseRepository.findById(id).ifPresent(CurrentUser::requireCourseOwner);
+        try {
+            courseRepository.deleteById(id);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This course still has students, groups or generation requests", exception);
+        }
     }
 }

@@ -13,4 +13,11 @@ public interface Ms2HelloClient {
 
     @GetMapping("/api/profiles/{id}")
     void verifyProfile(@PathVariable("id") Long id);
+
+    /** Profile of the account of the token: links the "sub" of Keycloak to the numeric id. */
+    @GetMapping("/api/profiles/me")
+    ProfileDto getMyProfile();
+
+    record ProfileDto(Long id, String accountId) {
+    }
 }

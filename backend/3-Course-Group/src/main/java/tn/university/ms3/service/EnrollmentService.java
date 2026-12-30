@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tn.university.ms3.client.Ms2HelloClient;
+import tn.university.ms3.client.Ms2FeignExceptionMapper;
 import tn.university.ms3.dto.EnrollmentResponse;
 import tn.university.ms3.event.CourseCompletedEvent;
 import tn.university.ms3.entity.Enrollment;
@@ -18,7 +19,9 @@ import tn.university.ms3.entity.OutboxEventStatus;
 import tn.university.ms3.repository.CourseRepository;
 import tn.university.ms3.repository.EnrollmentRepository;
 import tn.university.ms3.repository.OutboxEventRepository;
+import tn.university.ms3.security.CurrentUser;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -47,6 +50,7 @@ public class EnrollmentService {
         Enrollment enrollment = enrollmentRepository.findForCompletionById(enrollmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Enrollment not found"));
 
+        CurrentUser.requireCourseOwner(enrollment.getCourse());
         if (enrollment.getStatus() == EnrollmentStatus.COMPLETED
                 || enrollment.getStatus() == EnrollmentStatus.DROPPED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -87,6 +91,7 @@ public class EnrollmentService {
         var course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
 
+        requireOwnProfileForStudents(studentId);
         if (enrollmentRepository.existsByCourseIdAndStudentId(courseId, studentId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student is already enrolled in this course");
         }
@@ -108,16 +113,59 @@ public class EnrollmentService {
         }
     }
 
+    /** The tutor of the course or an admin sees every enrollment. A student only sees their own. */
+    @Transactional(readOnly = true)
+    public List<EnrollmentResponse> findByCourse(Long courseId) {
+        var course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
+        List<Enrollment> enrollments = enrollmentRepository.findByCourseId(courseId);
+
+        if (CurrentUser.isStudentOnly()) {
+            Long myProfileId = findMyProfileId();
+            return enrollments.stream()
+                    .filter(enrollment -> enrollment.getStudentId().equals(myProfileId))
+                    .map(this::toResponse)
+                    .toList();
+        }
+        CurrentUser.requireCourseOwner(course);
+        return enrollments.stream().map(this::toResponse).toList();
+    }
+
+    /** Profile of the caller in MS2, or null when this account has not created it yet. */
+    private Long findMyProfileId() {
+        try {
+            return ms2HelloClient.getMyProfile().id();
+        } catch (FeignException exception) {
+            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
+                return null;
+            }
+            throw Ms2FeignExceptionMapper.toResponseStatusException(exception, "Student profile not found");
+        }
+    }
+
+    /** A student may only enroll themselves. A tutor or an admin may enroll any student. */
+    private void requireOwnProfileForStudents(Long studentId) {
+        if (!CurrentUser.isStudentOnly()) {
+            return;
+        }
+        Long myProfileId;
+        try {
+            myProfileId = ms2HelloClient.getMyProfile().id();
+        } catch (FeignException exception) {
+            throw Ms2FeignExceptionMapper.toResponseStatusException(
+                    exception, "This account has no student profile in MS2");
+        }
+        if (!studentId.equals(myProfileId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A student can only enroll themselves");
+        }
+    }
+
     private void verifyProfile(Long studentId) {
         try {
             ms2HelloClient.verifyProfile(studentId);
         } catch (FeignException exception) {
-            if (exception.status() == HttpStatus.NOT_FOUND.value()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Student profile not found: " + studentId, exception);
-            }
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "MS2 profile service could not verify student " + studentId, exception);
+            throw Ms2FeignExceptionMapper.toResponseStatusException(
+                    exception, "Student profile not found: " + studentId);
         }
     }
 

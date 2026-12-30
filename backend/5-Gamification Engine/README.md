@@ -28,7 +28,7 @@ Ordre important : **1) le serveur Eureka, 2) le service**.
 mvnw.cmd spring-boot:run      # Windows
 ```
 
-Le service demarre sur http://localhost:8085 avec une base **H2 en memoire** (rien a installer).
+Le service demarre sur http://localhost:8085 avec une base **H2 en mode fichier** (rien a installer) : les donnees sont gardees dans le dossier `data/` et **survivent a l'arret et au redemarrage** du service. Pour repartir de zero, arreter le service puis supprimer le dossier `data/`.
 Les donnees disparaissent a l'arret ; les niveaux, badges et avatars par defaut sont recrees a chaque demarrage.
 
 > Si Eureka n'est pas lance, le service demarre quand meme mais affiche des erreurs de connexion
@@ -137,11 +137,11 @@ info.app.version=1.0.0
 ### 4. Lancer une 2e instance (montee en charge)
 
 - **IntelliJ** : Run > Edit Configurations, dupliquer la configuration de `GamificationServiceApplication`
-  (Copy Configuration), puis Modify options > Add VM options et saisir `-Dserver.port=8095`.
-- **Ligne de commande** : `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8095`
+  (Copy Configuration), puis Modify options > Add VM options et saisir `-Dserver.port=8095 -DDB_URL=jdbc:h2:file:./data/gamification_db_2` (un fichier H2 ne peut etre ouvert que par une seule instance).
+- **Ligne de commande** : `mvn spring-boot:run "-Dspring-boot.run.arguments=--server.port=8095 --DB_URL=jdbc:h2:file:./data/gamification_db_2"`
 
 Resultat attendu dans le dashboard : `GAMIFICATION-SERVICE` avec **2 instances** (ports 8085 et 8095), toutes deux `UP`.
-Chaque instance a sa propre base H2 en memoire, donc ses propres donnees.
+Chaque instance a son propre fichier H2, donc ses propres donnees.
 
 ![Dashboard Eureka](docs/eureka-dashboard.png)
 
@@ -203,7 +203,7 @@ Un message invalide (champs obligatoires manquants) ou en echec apres 3 essais e
 
 ## Docker (lot 6B)
 
-`docker compose up --build` (fichier `docker-compose.yml` a la racine du projet) lance dans un seul reseau Docker : RabbitMQ, Eureka, la Gateway et MS5. MS5 utilise sa base H2 embarquee (validee par l'enseignante), qui tourne dans le conteneur de MS5 : rien d'autre a installer. Les donnees sont en memoire et disparaissent a l'arret du conteneur ; les niveaux, badges et avatars par defaut sont recrees au demarrage. MS5 attend que RabbitMQ soit pret (healthcheck) avant de demarrer.
+`docker compose up --build` (fichier `docker-compose.yml` a la racine du projet) lance dans un seul reseau Docker : RabbitMQ, Eureka, la Gateway et MS5. MS5 utilise sa base H2 embarquee (validee par l'enseignante), qui tourne dans le conteneur de MS5 : rien d'autre a installer. La base est un fichier H2 stocke dans le volume Docker `gamification-data` : les donnees **survivent a l'arret et au redemarrage** du conteneur (`docker compose down` les garde ; seul `docker compose down -v` les efface). Les niveaux, badges et avatars par defaut ne sont crees que si les tables sont vides. MS5 attend que RabbitMQ soit pret (healthcheck) avant de demarrer.
 
 Variables d'environnement (valeurs par defaut = lancement local) :
 

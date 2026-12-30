@@ -33,9 +33,9 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/cards/hello", "/api/cards/wallet/*", "/photos/**",
-                                "/actuator/health/**", "/actuator/info",
+                                "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/cards/programs").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/cards/programs", "/api/cards/programs/*").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/cards/search").hasRole("ADMIN")
                         // one card: @PreAuthorize in CardRestApi also lets the owner in
                         .requestMatchers(HttpMethod.GET, "/api/cards/{id}").authenticated()

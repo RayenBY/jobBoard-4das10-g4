@@ -36,20 +36,26 @@ import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tn.university.ms3.controller.CourseController;
 import tn.university.ms3.controller.EnrollmentController;
+import tn.university.ms3.controller.GroupGenerationController;
 import tn.university.ms3.controller.StudyGroupController;
 import tn.university.ms3.dto.EnrollmentResponse;
+import tn.university.ms3.dto.GroupGenerationRequestResponse;
+import tn.university.ms3.dto.GroupGenerationStatusResponse;
+import tn.university.ms3.dto.GroupGenerationAssignmentsResponse;
 import tn.university.ms3.entity.Course;
 import tn.university.ms3.entity.EnrollmentStatus;
 import tn.university.ms3.entity.StudyGroup;
 import tn.university.ms3.service.CourseService;
 import tn.university.ms3.service.EnrollmentService;
+import tn.university.ms3.service.GroupGenerationService;
 import tn.university.ms3.service.StudyGroupService;
 
 @WebMvcTest(controllers = {
         SecurityProbeController.class,
         CourseController.class,
         StudyGroupController.class,
-        EnrollmentController.class
+        EnrollmentController.class,
+        GroupGenerationController.class
 }, properties = "ms3.security.swagger-public=true")
 @Import({SecurityConfig.class, SecurityConfigTest.TestJwtDecoderConfiguration.class})
 class SecurityConfigTest {
@@ -68,6 +74,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private EnrollmentService enrollmentService;
+
+    @MockitoBean
+    private GroupGenerationService groupGenerationService;
 
     @BeforeEach
     void setUp() {
@@ -89,6 +98,14 @@ class SecurityConfigTest {
 
         when(enrollmentService.complete(1L)).thenReturn(
                 new EnrollmentResponse(1L, 1L, 11L, 0.0, EnrollmentStatus.COMPLETED, null, null));
+        when(groupGenerationService.create(eq(1L), any(), any()))
+                .thenReturn(new GroupGenerationRequestResponse(5L, 1L, "run-1", "PENDING"));
+        when(groupGenerationService.getStatus(eq(5L), any()))
+                .thenReturn(new GroupGenerationStatusResponse(
+                        5L, 1L, "run-1", "PENDING", "KMEANS", 2, 2,
+                        Map.of("skills", 1.0), List.of(), null, null, null, null));
+        when(groupGenerationService.getAssignments(eq(5L), any()))
+                .thenReturn(new GroupGenerationAssignmentsResponse(5L, 1L, "run-1", "DONE", List.of()));
     }
 
     @Test
@@ -140,6 +157,20 @@ class SecurityConfigTest {
                     status().isOk());
             assertRoleStatus(roleToken, () -> post("/api/enrollments/1/complete"), status().isOk());
         }
+    }
+
+    @Test
+    void onlyTutorsCanRequestOrReadGenerationRuns() throws Exception {
+        String body = "{\"groupCount\":2,\"criteria\":{\"skills\":1.0}}";
+        assertRoleStatus("valid-student", () -> post("/api/courses/1/group-generation-requests")
+                .contentType(MediaType.APPLICATION_JSON).content(body), status().isForbidden());
+        assertRoleStatus("valid-admin", () -> post("/api/courses/1/group-generation-requests")
+                .contentType(MediaType.APPLICATION_JSON).content(body), status().isForbidden());
+        assertRoleStatus("valid-tutor", () -> post("/api/courses/1/group-generation-requests")
+                .contentType(MediaType.APPLICATION_JSON).content(body), status().isAccepted());
+        assertRoleStatus("valid-student", () -> get("/api/group-generation-requests/5"), status().isForbidden());
+        assertRoleStatus("valid-admin", () -> get("/api/group-generation-requests/5"), status().isForbidden());
+        assertRoleStatus("valid-tutor", () -> get("/api/group-generation-requests/5"), status().isOk());
     }
 
     @Test
@@ -204,6 +235,7 @@ class SecurityConfigTest {
                 Instant now = Instant.now();
                 return Jwt.withTokenValue(token)
                         .header("alg", "none")
+                        .subject("test-" + token)
                         .claim("realm_access", Map.of("roles", roles))
                         .issuedAt(now)
                         .expiresAt(now.plusSeconds(300))

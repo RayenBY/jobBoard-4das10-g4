@@ -1,6 +1,8 @@
 package studentcardservice.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,10 @@ public class WalletController {
     }
 
     @Operation(summary = "Download the Wallet pass of a card")
+    @SecurityRequirements // no token needed
+    @ApiResponse(responseCode = "200", description = "The pass file")
+    @ApiResponse(responseCode = "404", description = "Card not found")
+    @ApiResponse(responseCode = "503", description = "Wallet certificates are not installed")
     // Public: an iPhone opening a link sends no token, so the link holds a random code
     @GetMapping("/{serialNumber}")
     public ResponseEntity<byte[]> download(@PathVariable("serialNumber") String serialNumber) {

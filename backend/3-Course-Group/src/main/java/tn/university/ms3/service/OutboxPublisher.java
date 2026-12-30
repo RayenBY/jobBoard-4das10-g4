@@ -56,7 +56,7 @@ public class OutboxPublisher {
             properties.setContentEncoding(StandardCharsets.UTF_8.name());
             Message message = new Message(event.getPayload().getBytes(StandardCharsets.UTF_8), properties);
             rabbitTemplate.send(RabbitMQPublisherConfig.PLATFORM_EVENTS_EXCHANGE,
-                    RabbitMQPublisherConfig.COURSE_COMPLETED_ROUTING_KEY, message, correlationData);
+                    routingKey(event), message, correlationData);
 
             CorrelationData.Confirm confirm = correlationData.getFuture()
                     .get(confirmTimeoutMillis, TimeUnit.MILLISECONDS);
@@ -74,6 +74,12 @@ public class OutboxPublisher {
             outboxEventStateService.scheduleRetry(event, message,
                     LocalDateTime.now().plusSeconds(nextAttempt));
         }
+    }
+
+    private String routingKey(OutboxEvent event) {
+        return GroupPublicationService.EVENT_TYPE.equals(event.getEventType())
+                ? RabbitMQPublisherConfig.GROUP_PUBLISHED_ROUTING_KEY
+                : RabbitMQPublisherConfig.COURSE_COMPLETED_ROUTING_KEY;
     }
 
     long retryDelaySeconds(int attemptNumber) {

@@ -1,4 +1,10 @@
 package tn.university.ms3.repository;
 import tn.university.ms3.entity.Course;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-public interface CourseRepository extends JpaRepository<Course,Long> {}
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
+public interface CourseRepository extends JpaRepository<Course,Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Course> findForUpdateById(Long id);
+}

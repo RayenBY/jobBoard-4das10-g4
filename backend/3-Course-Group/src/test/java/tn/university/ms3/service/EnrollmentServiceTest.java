@@ -115,6 +115,22 @@ class EnrollmentServiceTest {
     }
 
     @Test
+    void forbiddenProfileVerificationIsReturnedAsForbiddenWithoutSavingEnrollment() {
+        when(courseRepository.findById(7L)).thenReturn(Optional.of(course(7L)));
+        when(enrollmentRepository.existsByCourseIdAndStudentId(7L, 42L)).thenReturn(false);
+        FeignException forbidden = org.mockito.Mockito.mock(FeignException.class);
+        when(forbidden.status()).thenReturn(403);
+        doThrow(forbidden).when(ms2HelloClient).verifyProfile(42L);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> enrollmentService.enroll(7L, 42L));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(enrollmentRepository, never()).saveAndFlush(
+                org.mockito.ArgumentMatchers.any(Enrollment.class));
+    }
+
+    @Test
     void existingEnrollmentReturnsConflictRegardlessOfItsStatus() {
         when(courseRepository.findById(7L)).thenReturn(Optional.of(course(7L)));
         when(enrollmentRepository.existsByCourseIdAndStudentId(7L, 42L)).thenReturn(true);
