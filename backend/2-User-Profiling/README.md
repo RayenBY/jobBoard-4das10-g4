@@ -76,6 +76,7 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | GET | `/api/users/hello` | public | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
 | GET | `/api/users/cards/hello` | connecté | Appel synchrone (OpenFeign) : renvoie le hello de MS1 Student Cards |
 | POST | `/api/profiles` | STUDENT | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
+| GET | `/api/profiles/me` | connecté | Mon profil : du token (`sub` = `accountId`) à l'`id` numérique (`200`, `404` si le compte n'a pas de profil) |
 | GET | `/api/profiles/{id}` | connecté | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
 | GET | `/api/profiles?ids=1,2,3` | TUTOR, ADMIN | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
 | PUT | `/api/profiles/{id}` | propriétaire, ADMIN | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |

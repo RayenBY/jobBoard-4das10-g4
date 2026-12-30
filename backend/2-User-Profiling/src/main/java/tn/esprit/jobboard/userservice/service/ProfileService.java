@@ -58,6 +58,13 @@ public class ProfileService {
         return ProfileMapper.toResponse(getProfile(id));
     }
 
+    /** From the Keycloak account (the "sub" of the token) to the profile and its numeric id. */
+    @Transactional(readOnly = true)
+    public ProfileResponse findByAccountId(UUID accountId) {
+        return profileRepository.findByAccountId(accountId).map(ProfileMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("This account has no profile"));
+    }
+
     /** accountId is the Keycloak account of the user, read from the token. */
     public ProfileResponse create(UUID accountId, ProfileRequest request) {
         if (profileRepository.existsByAccountId(accountId)) {

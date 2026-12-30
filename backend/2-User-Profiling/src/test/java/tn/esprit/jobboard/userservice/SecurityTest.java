@@ -56,7 +56,7 @@ class SecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/profiles", "/api/profiles/1", "/api/skills", "/api/interests", "/api/users/cards/hello"})
+    @ValueSource(strings = {"/api/profiles", "/api/profiles/me", "/api/profiles/1", "/api/skills", "/api/interests", "/api/users/cards/hello"})
     void noTokenReturns401(String url) throws Exception {
         mvc.perform(get(url)).andExpect(status().isUnauthorized());
     }
@@ -96,6 +96,18 @@ class SecurityTest {
         check(200, json(put(url), PROFILE), student, "STUDENT");
         check(200, json(put(url + "/skills"), "{\"skills\":[]}"), student, "STUDENT");
         check(200, json(put(url + "/interests"), "{\"interestIds\":[]}"), student, "STUDENT");
+    }
+
+    @Test
+    void myProfileIsTheOneOfMyAccount() throws Exception {
+        check(404, get("/api/profiles/me"), student, "STUDENT");
+        String url = createProfile();
+        mvc.perform(get("/api/profiles/me").header("Authorization", TestTokens.bearer(student, "STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(Integer.valueOf(url.substring(url.lastIndexOf('/') + 1))))
+                .andExpect(jsonPath("$.accountId").value(student.toString()));
+        // Another account never receives this profile
+        check(404, get("/api/profiles/me"), UUID.randomUUID(), "STUDENT");
     }
 
     @Test

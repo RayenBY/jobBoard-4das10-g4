@@ -43,6 +43,15 @@ public class ProfileController {
         return ids == null ? profileService.findAll() : profileService.findByIds(ids);
     }
 
+    @GetMapping("/me")
+    @Operation(summary = "Get my profile", description = "The profile of the account of the token, with its numeric id.")
+    @ApiResponse(responseCode = "200", description = "Profile found")
+    @ApiResponse(responseCode = "404", description = "This account has no profile",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ProfileResponse findMine(Principal user) {
+        return profileService.findByAccountId(UUID.fromString(user.getName()));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get a profile by id")
     @ApiResponse(responseCode = "200", description = "Profile found")

@@ -310,6 +310,25 @@
           "response": []
         },
         {
+          "name": "Mon profil (token de student)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/me",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Consulter le profil 1",
           "request": {
             "method": "GET",
