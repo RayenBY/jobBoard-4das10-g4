@@ -3,6 +3,7 @@ package studentcardservice.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +42,7 @@ public class CardRestApi {
 
     @Operation(summary = "Get one card by its id")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @cardAccess.isOwner(#id, authentication.name)")
     public CardResponse findById(@PathVariable("id") Long id) {
         return cardService.findById(id);
     }

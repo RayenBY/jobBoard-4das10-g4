@@ -22,10 +22,10 @@ public class WalletController {
     }
 
     @Operation(summary = "Download the Wallet pass of a card")
-    // TODO with Keycloak: only the card's owner or an admin may download it
-    @GetMapping("/{id}")
-    public ResponseEntity<byte[]> download(@PathVariable("id") Long id) {
-        byte[] pass = walletPassService.createPass(id);
+    // Public: an iPhone opening a link sends no token, so the link holds a random code
+    @GetMapping("/{serialNumber}")
+    public ResponseEntity<byte[]> download(@PathVariable("serialNumber") String serialNumber) {
+        byte[] pass = walletPassService.createPass(serialNumber);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "application/vnd.apple.pkpass")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=card.pkpass")
