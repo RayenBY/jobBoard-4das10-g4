@@ -5,18 +5,11 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import tn.esprit.jobboard.userservice.entity.LearningStyle;
 
-import java.util.UUID;
-
 @Schema(description = "Data used to create or update a profile")
 public record ProfileRequest(
-
-        @Schema(description = "Id of the account. It is not changed on update.", example = "11111111-1111-1111-1111-111111111111")
-        @NotNull(message = "accountId is required")
-        UUID accountId,
 
         @Schema(description = "First name", example = "Lina")
         @NotBlank(message = "firstName is required")

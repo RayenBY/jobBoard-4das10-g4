@@ -1,4 +1,4 @@
-# MS2 with its own database and its monitoring. Run from this folder:  docker compose up -d --build
+# MS2 with its own database, Keycloak and its monitoring. Run from this folder:  docker compose up -d --build
 # Eureka, the Gateway and RabbitMQ are the ones running on this PC (optional).
 services:
   user-db:
@@ -23,9 +23,25 @@ services:
       EUREKA_INSTANCE_PREFERIPADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: localhost
       RABBITMQ_HOST: host.docker.internal
+      # In Docker, Keycloak is reached by its service name
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
     depends_on:
       user-db:
         condition: service_healthy
+
+  # Realm of the team: jobboard (admin/admin, tutor/tutor, student/student). Console: http://localhost:8180
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm --http-port=8180
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["8180:8180"]
+    volumes:
+      - "../7-Scheduling Service/keycloak:/opt/keycloak/data/import:ro"
+      - keycloak-data:/opt/keycloak/data   # the accounts keep the same id
 
   prometheus:
     image: prom/prometheus:v2.55.1
@@ -44,3 +60,4 @@ services:
 
 volumes:
   user-data:
+  keycloak-data:

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.jobboard.userservice.dto.SkillRequest;
 import tn.esprit.jobboard.userservice.dto.SkillResponse;
@@ -35,6 +36,7 @@ public class SkillController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('TUTOR', 'ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Add a skill to the catalogue")
     @ApiResponse(responseCode = "201", description = "Skill created")
@@ -47,6 +49,7 @@ public class SkillController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('TUTOR', 'ADMIN')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete a skill from the catalogue", description = "Refused while a profile uses it.")
     @ApiResponse(responseCode = "204", description = "Skill deleted")

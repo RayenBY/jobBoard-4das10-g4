@@ -39,13 +39,13 @@ class ProfileUpdatedEventTest {
     private Long profileId;
 
     private static ProfileRequest request(String firstName) {
-        return new ProfileRequest(UUID.randomUUID(), firstName, "Trabelsi", "lina@example.com", null, null,
+        return new ProfileRequest(firstName, "Trabelsi", "lina@example.com", null, null,
                 "https://example.com/lina.png", null, null, null);
     }
 
     @BeforeEach
     void createProfile() {
-        profileId = profileService.create(request("Lina")).id();
+        profileId = profileService.create(UUID.randomUUID(), request("Lina")).id();
     }
 
     @Test

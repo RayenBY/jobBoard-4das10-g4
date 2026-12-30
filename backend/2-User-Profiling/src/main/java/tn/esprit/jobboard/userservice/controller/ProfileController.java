@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tn.esprit.jobboard.userservice.dto.ProfileInterestsRequest;
@@ -19,7 +20,9 @@ import tn.esprit.jobboard.userservice.dto.ProfileSkillsRequest;
 import tn.esprit.jobboard.userservice.service.ProfileService;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/profiles")
@@ -33,6 +36,7 @@ public class ProfileController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('TUTOR', 'ADMIN')")
     @Operation(summary = "List the profiles", description = "With ids (e.g. ?ids=1,2,3), returns only these profiles.")
     @ApiResponse(responseCode = "200", description = "List of profiles")
     public List<ProfileResponse> findAll(@RequestParam(required = false) List<Long> ids) {
@@ -49,20 +53,23 @@ public class ProfileController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a profile")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Create my profile", description = "The profile is linked to the account of the token.")
     @ApiResponse(responseCode = "201", description = "Profile created")
     @ApiResponse(responseCode = "400", description = "Invalid input",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "409", description = "This account already has a profile",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<ProfileResponse> create(@Valid @RequestBody ProfileRequest request) {
-        ProfileResponse created = profileService.create(request);
+    public ResponseEntity<ProfileResponse> create(@Valid @RequestBody ProfileRequest request, Principal user) {
+        // user.getName() = "sub" of the token = id of the Keycloak account
+        ProfileResponse created = profileService.create(UUID.fromString(user.getName()), request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(created.id()).toUri();
         return ResponseEntity.created(location).body(created);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @profileService.isOwner(#id, authentication.name)")
     @Operation(summary = "Update a profile", description = "The accountId is not changed.")
     @ApiResponse(responseCode = "200", description = "Profile updated")
     @ApiResponse(responseCode = "400", description = "Invalid input",
@@ -75,6 +82,7 @@ public class ProfileController {
     }
 
     @PutMapping("/{id}/skills")
+    @PreAuthorize("@profileService.isOwner(#id, authentication.name)")
     @Operation(summary = "Set the skills of a profile", description = "The given list replaces the current one.")
     @ApiResponse(responseCode = "200", description = "Profile updated")
     @ApiResponse(responseCode = "400", description = "Invalid input",
@@ -87,6 +95,7 @@ public class ProfileController {
     }
 
     @PutMapping("/{id}/interests")
+    @PreAuthorize("@profileService.isOwner(#id, authentication.name)")
     @Operation(summary = "Set the interests of a profile", description = "The given list replaces the current one.")
     @ApiResponse(responseCode = "200", description = "Profile updated")
     @ApiResponse(responseCode = "400", description = "Invalid input",
@@ -99,6 +108,7 @@ public class ProfileController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @profileService.isOwner(#id, authentication.name)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete a profile", description = "Its skills and interests are removed with it.")
     @ApiResponse(responseCode = "204", description = "Profile deleted")

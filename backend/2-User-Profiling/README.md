@@ -12,7 +12,7 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 | Routes Gateway | `/api/users/**`, `/api/profiles/**`, `/api/skills/**`, `/api/interests/**` |
 | Base de données | MySQL `user_db` (créée automatiquement si elle n'existe pas) |
 | Port | `8082` (2e instance : `8092`) |
-| Stack | Java 17+, Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring Data JPA, Eureka client, Config client, OpenFeign, RabbitMQ (Spring AMQP), springdoc (Swagger) |
+| Stack | Java 17+, Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring Data JPA, Eureka client, Config client, OpenFeign, RabbitMQ (Spring AMQP), Spring Security (Keycloak), springdoc (Swagger) |
 
 ## Liens utiles (service lancé en local)
 
@@ -34,7 +34,7 @@ Ce service est un **client Eureka** : il s'enregistre au démarrage dans le serv
 
 ## Lancer en local
 
-Ordre important : **1) MySQL, 2) le serveur Eureka, 3) le service**.
+Ordre important : **1) MySQL, 2) le serveur Eureka, 3) le service**. Pour les tokens, lancer aussi Keycloak (voir [Sécurité avec Keycloak](#sécurité-avec-keycloak)).
 
 1. Démarrer MySQL (sans MySQL, le service ne démarre pas).
 2. Lancer le serveur Eureka (voir `backend/0-Eureka-Server/README.md`), disponible sur http://localhost:8761.
@@ -66,24 +66,28 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | `CONFIG_SERVER_URL` | `http://localhost:8888` |
 | `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` |
+| `KEYCLOAK_ISSUER` | `http://localhost:8180/realms/jobboard` |
+| `KEYCLOAK_JWKS` (clés publiques) | `http://localhost:8180/realms/jobboard/protocol/openid-connect/certs` |
 
 ## Endpoints
 
-| Méthode | URL | Description |
-|---------|-----|-------------|
-| GET | `/api/users/hello` | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
-| GET | `/api/users/cards/hello` | Appel synchrone (OpenFeign) : renvoie le hello de MS1 Student Cards |
-| POST | `/api/profiles` | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
-| GET | `/api/profiles/{id}` | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
-| GET | `/api/profiles?ids=1,2,3` | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
-| PUT | `/api/profiles/{id}` | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |
-| PUT | `/api/profiles/{id}/skills` | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
-| PUT | `/api/profiles/{id}/interests` | Remplacer les intérêts du profil (`200`, `400`, `404`) |
-| DELETE | `/api/profiles/{id}` | Supprimer un profil, avec ses compétences et intérêts (`204`, `404`) |
-| GET | `/api/skills` | Catalogue des compétences (`200`) |
-| POST | `/api/skills` | Ajouter une compétence au catalogue (`201`, `400`, `409`) |
-| DELETE | `/api/skills/{id}` | Supprimer une compétence du catalogue (`204`, `404`, `409` si un profil l'utilise) |
-| GET | `/api/interests` | Catalogue des intérêts (`200`) |
+| Méthode | URL | Rôle | Description |
+|---------|-----|------|-------------|
+| GET | `/api/users/hello` | public | Test : renvoie `hello microservice (instance port 8082)` (le port de l'instance qui répond) |
+| GET | `/api/users/cards/hello` | connecté | Appel synchrone (OpenFeign) : renvoie le hello de MS1 Student Cards |
+| POST | `/api/profiles` | STUDENT | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
+| GET | `/api/profiles/{id}` | connecté | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
+| GET | `/api/profiles?ids=1,2,3` | TUTOR, ADMIN | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
+| PUT | `/api/profiles/{id}` | propriétaire, ADMIN | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |
+| PUT | `/api/profiles/{id}/skills` | propriétaire | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
+| PUT | `/api/profiles/{id}/interests` | propriétaire | Remplacer les intérêts du profil (`200`, `400`, `404`) |
+| DELETE | `/api/profiles/{id}` | propriétaire, ADMIN | Supprimer un profil, avec ses compétences et intérêts (`204`, `404`) |
+| GET | `/api/skills` | connecté | Catalogue des compétences (`200`) |
+| POST | `/api/skills` | TUTOR, ADMIN | Ajouter une compétence au catalogue (`201`, `400`, `409`) |
+| DELETE | `/api/skills/{id}` | TUTOR, ADMIN | Supprimer une compétence du catalogue (`204`, `404`, `409` si un profil l'utilise) |
+| GET | `/api/interests` | connecté | Catalogue des intérêts (`200`) |
+
+« Connecté » : n'importe quel token valide. Sans token : `401`. Mauvais rôle, ou profil de quelqu'un d'autre : `403`.
 
 ## Enregistrement dans Eureka (ce qui a été fait)
 
@@ -382,7 +386,7 @@ docker run -d --name jobboard-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:4.3-
 Exemple : `POST /api/profiles`
 
 ```json
-{"accountId":"11111111-1111-1111-1111-111111111111","firstName":"Lina","lastName":"Trabelsi",
+{"firstName":"Lina","lastName":"Trabelsi",
 "email":"lina@example.com","academicLevel":"4eme annee","learningStyle":"VISUAL","weeklyHours":10}
 ```
 
@@ -402,16 +406,52 @@ Exemple : `POST /api/profiles`
 
 Les erreurs sont renvoyées au format `ProblemDetail` par `exception/GlobalExceptionHandler`.
 
-> En attendant Keycloak, `accountId` est un UUID quelconque : l'existence du compte et les rôles ne sont pas vérifiés.
+> `accountId` n'est pas envoyé : MS2 le lit dans le token (champ `sub`, l'identifiant du compte Keycloak).
+> Personne ne peut donc créer un profil pour un autre compte.
+
+## Sécurité avec Keycloak
+
+```
+Client -> Keycloak : nom + mot de passe -> token (JWT)
+Client -> MS2 : Authorization: Bearer <token> -> MS2 vérifie la signature, l'émetteur, la date et le rôle
+```
+
+Le realm est celui de l'équipe : `7-Scheduling Service/keycloak/jobboard-realm.json`. Lancer Keycloak (depuis ce dossier) :
+
+```bash
+docker compose up -d keycloak
+```
+
+Console : http://localhost:8180 (`admin` / `admin`), realm `jobboard`, client `jobboard-client`.
+
+| Utilisateur | Mot de passe | Rôle |
+|---|---|---|
+| `student` | `student` | `STUDENT` |
+| `tutor` | `tutor` | `TUTOR` |
+| `admin` | `admin` | `ADMIN` |
+
+Obtenir un token : dossier **Keycloak** de la collection Postman (`docs/`), qui l'ajoute ensuite aux autres requêtes.
+Dans Swagger : bouton **Authorize**, puis coller le token.
+
+| Fichier | Rôle |
+|---|---|
+| `config/SecurityConfig` | pages publiques, token obligatoire ailleurs, lecture des rôles (`realm_access.roles`) |
+| `@PreAuthorize` dans les contrôleurs | le rôle demandé par chaque endpoint |
+| `ProfileService.isOwner` | vérifie que le profil appartient au compte du token |
+| `config/OpenApiConfig` | bouton **Authorize** de Swagger |
+| `config/FeignAuthConfig` | transmet le token aux autres microservices (OpenFeign) |
+
+> Un microservice qui appelle MS2 doit transmettre le token, comme `FeignAuthConfig`. Sinon MS2 répond `401`.
 
 ## Tests
 
-21 tests, sans MySQL, Eureka ni RabbitMQ (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
+35 tests, sans MySQL, Eureka, RabbitMQ ni Keycloak (base H2 en mémoire). Dans IntelliJ : *Maven → user-service → Lifecycle → test*.
 
 | Classe | Type |
 |---|---|
 | `service/ProfileServiceTest` | tests unitaires avec Mockito (4) |
 | `ProfileApiIntegrationTest` | tests d'intégration avec MockMvc et H2 (13) |
+| `SecurityTest` | sans token `401`, mauvais rôle ou mauvais propriétaire `403` (14) |
 | `ProfileUpdatedEventTest` | événement `profile.updated`, avec RabbitMQ simulé (4) |
 
 ## Docker
@@ -426,16 +466,19 @@ Lancer MS2 dans Docker avec sa base MySQL, Eureka, la Gateway et RabbitMQ
 (depuis `backend/7-Scheduling Service`, dont le `docker-compose.yml` contient déjà MS2) :
 
 ```bash
-docker compose up -d --build user-service gateway rabbitmq
+docker compose up -d --build user-service gateway rabbitmq keycloak
 ```
 
-Attendre environ 90 secondes (sinon la Gateway répond `503`), puis ouvrir http://localhost:8089/api/skills.
+Attendre environ 90 secondes (sinon la Gateway répond `503`), puis appeler http://localhost:8089/api/skills avec un token.
+
+> `KEYCLOAK_JWKS` doit être ajouté à `user-service` dans ce `docker-compose.yml`, sinon MS2 ne peut pas vérifier les tokens.
 
 | Variable | Valeur dans Docker |
 |---|---|
 | `DB_HOST` / `DB_PASSWORD` | `user-db` / `root` |
 | `EUREKA_URL` | `http://eureka:8761/eureka` |
 | `RABBITMQ_HOST` | `rabbitmq` |
+| `KEYCLOAK_JWKS` | `http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs` |
 
 Dans Docker, `localhost` désigne le conteneur lui-même : on utilise donc le nom des services.
 
@@ -445,7 +488,7 @@ Dans Docker, `localhost` désigne le conteneur lui-même : on utilise donc le no
 MS2 (/actuator/prometheus) <- Prometheus lit les métriques toutes les 10 s <- Grafana les affiche
 ```
 
-Lancer MS2, sa base MySQL, Prometheus et Grafana (depuis ce dossier) :
+Lancer MS2, sa base MySQL, Keycloak, Prometheus et Grafana (depuis ce dossier) :
 
 ```bash
 docker compose up -d --build
@@ -462,7 +505,7 @@ requêtes par seconde, temps de réponse, mémoire Java et connexions MySQL.
 
 | Fichier | Rôle |
 |---|---|
-| `docker-compose.yml` | MS2, MySQL (avec un volume), Prometheus et Grafana |
+| `docker-compose.yml` | MS2, MySQL et Keycloak (avec des volumes), Prometheus et Grafana |
 | `monitoring/prometheus.yml` | quel service lire, et à quelle fréquence |
 | `monitoring/grafana-datasource.yml`, `grafana-dashboards.yml` | branchent Grafana sur Prometheus et chargent le tableau |
 | `monitoring/dashboard.json` | le tableau de bord |
@@ -476,7 +519,7 @@ requêtes par seconde, temps de réponse, mémoire Java et connexions MySQL.
 ```
 src/main/java/tn/esprit/jobboard/userservice/
 ├── UserServiceApplication.java
-├── config/       ProfileHealthIndicator, DataInitializer (catalogues), RabbitConfig
+├── config/       ProfileHealthIndicator, DataInitializer (catalogues), RabbitConfig, SecurityConfig, OpenApiConfig, FeignAuthConfig
 ├── client/       StudentCardClient
 ├── controller/   HelloController, ProfileController, SkillController, InterestController
 ├── service/      ProfileService, SkillService, InterestService
@@ -491,4 +534,4 @@ src/main/java/tn/esprit/jobboard/userservice/
 ## Reste à faire
 
 - Interface Next.js.
-- Keycloak : vérifier le token et les rôles (`401`, `403`), et lire `accountId` dans le token.
+- Keycloak dans la Gateway (en équipe).
