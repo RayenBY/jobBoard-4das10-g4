@@ -52,6 +52,9 @@ eureka:
 user-service:
   url:
 
+springdoc:
+  override-with-generic-response: false   # Swagger lists only the codes each route declares
+
 keycloak:
   client-id: student-card-service
 

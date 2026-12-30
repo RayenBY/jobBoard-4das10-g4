@@ -24,7 +24,7 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       {card.data && (
         <div className="mb-8 max-w-md">
           <StudentCardView card={card.data} color={programs.data?.find((p) => p.name === card.data!.programName)?.backgroundColor} />
-          <a href={`/card/wallet/${encodeURIComponent(card.data.cardNumber)}`} className={`${buttonStyles.primary} mt-4`}><WalletCards className="size-5" aria-hidden="true" />Ajouter à Apple Wallet</a>
+          <a href={`/card/wallet/${encodeURIComponent(card.data.walletPath.split("/").pop()!)}`} className={`${buttonStyles.primary} mt-4`}><WalletCards className="size-5" aria-hidden="true" />Ajouter à Apple Wallet</a>
         </div>
       )}
       <Card title={card.data ? "Ouvrir une autre carte" : "Ouvrir ma carte"} className="max-w-md">
