@@ -23,6 +23,8 @@ services:
       EUREKA_INSTANCE_PREFERIPADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: localhost
       RABBITMQ_HOST: host.docker.internal
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://host.docker.internal:8180/realms/jobboard/protocol/openid-connect/certs
     depends_on:
       feedback-db:
         condition: service_healthy
