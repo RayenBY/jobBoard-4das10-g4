@@ -1,0 +1,7 @@
+target/
+.git/
+.idea/
+.vscode/
+*.md
+# Apple certificates and password must never go into an image
+apple cert/

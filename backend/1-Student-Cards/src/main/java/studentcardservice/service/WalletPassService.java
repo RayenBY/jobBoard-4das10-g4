@@ -83,8 +83,8 @@ public class WalletPassService {
         this.jsonMapper = jsonMapper;
     }
 
-    public byte[] createPass(Long id) {
-        Card card = cardRepository.findById(id)
+    public byte[] createPass(String serialNumber) {
+        Card card = cardRepository.findBySerialNumber(serialNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found"));
         if (p12Path.isBlank() || p12Password.isBlank() || wwdrPath.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Wallet certificates are not configured");

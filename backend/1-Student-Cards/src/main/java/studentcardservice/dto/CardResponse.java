@@ -32,7 +32,7 @@ public record CardResponse(
                 card.getProgram().getName(),
                 card.getProgram().getType(),
                 card.getProgram().getClassName(),
-                "/api/cards/wallet/" + card.getId()
+                "/api/cards/wallet/" + card.getSerialNumber()
         );
     }
 }

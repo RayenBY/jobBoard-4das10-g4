@@ -83,6 +83,52 @@ services:
       keycloak:
         condition: service_started
 
+  # MS1 - Student Cards : sa propre base MariaDB + le service (securise par Keycloak)
+  student-cards-db:
+    image: mariadb:10.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: student_card_db
+    volumes:
+      - student-cards-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 5s
+      retries: 30
+
+  student-card-service:
+    build:
+      context: ./backend/1-Student-Cards
+    environment:
+      DB_HOST: student-cards-db
+      DB_PASSWORD: root
+      EUREKA_URI: http://eureka:8761/eureka
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/jobboard
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+      # MS2 n'est pas dans ce compose : on l'appelle sur le PC (IntelliJ ou son propre compose)
+      USER_SERVICE_URL: http://host.docker.internal:8082
+      # Apple Wallet : certificats montes depuis le PC (dossier ignore par Git). Sans eux, seul le Wallet repond 503
+      SPRING_CONFIG_IMPORT: "optional:file:/app/cert/secret.properties"
+      WALLET_P12PATH: /app/cert/pass.p12
+      WALLET_WWDRPATH: /app/cert/AppleWWDRCAG4.cer
+    volumes:
+      - "./backend/1-Student-Cards/apple cert:/app/cert:ro"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8081:8081"
+    depends_on:
+      student-cards-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
   # Monitoring : Prometheus collecte /actuator/prometheus de MS5, Grafana affiche le tableau de bord
   prometheus:
     image: prom/prometheus
@@ -118,3 +164,4 @@ services:
 
 volumes:
   grafana-data:
+  student-cards-data:

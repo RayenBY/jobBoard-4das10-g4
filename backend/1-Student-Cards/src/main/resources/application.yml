@@ -12,6 +12,12 @@ spring:
           default:
             connect-timeout: 3000
             read-timeout: 5000
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/jobboard   # who made the token
+          jwk-set-uri: http://localhost:8180/realms/jobboard/protocol/openid-connect/certs   # public keys
   rabbitmq:
     listener:
       simple:
@@ -45,6 +51,9 @@ eureka:
 # Where to find User Profiling. Empty = ask Eureka
 user-service:
   url:
+
+keycloak:
+  client-id: student-card-service
 
 wallet:
   p12-path: C:/Users/youss/Desktop/Architechture Web Distribuee/jobBoard-4das10-g4/backend/1-Student-Cards/apple cert/pass.p12
