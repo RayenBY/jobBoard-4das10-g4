@@ -363,6 +363,7 @@ services:
       - grafana-data:/var/lib/grafana
       - "./backend/5-Gamification Engine/monitoring/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro"
       - "./backend/5-Gamification Engine/monitoring/grafana/provisioning/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro"
+      - "./backend/1-Student-Cards/monitoring/dashboard.json:/var/lib/grafana/dashboards/student-cards.json:ro"
       - "./backend/2-User-Profiling/monitoring/dashboard.json:/var/lib/grafana/dashboards/user-service.json:ro"
       - "./backend/3-Course-Group/monitoring/grafana/dashboards/ms3-course-group-monitoring.json:/var/lib/grafana/dashboards/course-group.json:ro"
       - "./backend/5-Gamification Engine/monitoring/grafana/dashboards/gamification.json:/var/lib/grafana/dashboards/gamification.json:ro"
@@ -381,6 +382,9 @@ configs:
       global:
         scrape_interval: 15s
       scrape_configs:
+        - job_name: student-card-service
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["student-card-service:8081"] }]
         - job_name: user-service
           metrics_path: /actuator/prometheus
           static_configs: [{ targets: ["user-service:8082"] }]
