@@ -1,5 +1,9 @@
 package tn.esprit.jobboard.userservice.exception;
 
+import feign.FeignException;
+import feign.codec.DecodeException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -16,6 +20,8 @@ import java.util.Map;
 /** Returns errors as RFC 7807 "application/problem+json" bodies. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
@@ -58,6 +64,20 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid parameter",
                 "Parameter '" + ex.getName() + "' has an invalid value: " + ex.getValue());
+    }
+
+    /** The other microservice answered, but its answer could not be read. */
+    @ExceptionHandler(DecodeException.class)
+    public ProblemDetail handleUnreadableAnswer(DecodeException ex) {
+        return problem(HttpStatus.BAD_GATEWAY, "Bad gateway", "The answer of another microservice could not be read");
+    }
+
+    /** The other microservice is stopped, not in Eureka, too slow, or it answered with an error. */
+    @ExceptionHandler(FeignException.class)
+    public ProblemDetail handleUnavailableService(FeignException ex) {
+        log.warn("Call to another microservice failed: {}", ex.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable",
+                "A microservice needed for this request is unavailable");
     }
 
     private ProblemDetail problem(HttpStatus status, String title, String detail) {

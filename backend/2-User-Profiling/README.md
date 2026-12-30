@@ -78,6 +78,7 @@ $env:EUREKA_URL="http://ADRESSE-IP:8761/eureka"
 | POST | `/api/profiles` | STUDENT | Créer un profil (`201`, `400`, `409` si le compte a déjà un profil) |
 | GET | `/api/profiles/me` | connecté | Mon profil : du token (`sub` = `accountId`) à l'`id` numérique (`200`, `404` si le compte n'a pas de profil) |
 | GET | `/api/profiles/{id}` | connecté | Consulter un profil, avec ses compétences et intérêts (`200`, `404`) |
+| GET | `/api/profiles/{id}/progress` | connecté | Points, niveau et badges : appel synchrone (OpenFeign) à MS5 Gamification (`200`, `404`, `503` si Gamification est arrêté) |
 | GET | `/api/profiles?ids=1,2,3` | TUTOR, ADMIN | Plusieurs profils ; sans `ids`, tous les profils (`200`) |
 | PUT | `/api/profiles/{id}` | propriétaire, ADMIN | Modifier un profil ; `accountId` ne change jamais ; publie `profile.updated` (`200`, `400`, `404`) |
 | PUT | `/api/profiles/{id}/skills` | propriétaire | Remplacer les compétences du profil : niveau de 1 à 5 (`200`, `400`, `404`) |
@@ -339,6 +340,31 @@ Avec Student Cards arrêté (résultat obtenu, HTTP 503) :
 Microservice Student Cards indisponible : Connection refused: getsockopt executing GET http://student-card-service/api/cards/hello
 ```
 
+## Appel synchrone à Gamification (OpenFeign)
+
+`GET /api/profiles/{id}/progress` affiche la progression d'un étudiant. MS2 possède le profil, mais pas les points :
+il les demande à **MS5 Gamification** et attend la réponse. Le token de l'utilisateur est transmis (`config/FeignAuthConfig`).
+
+```
+Client -> Gateway :8089 -> MS2 :8082 -> (OpenFeign + Eureka) -> Gamification :8085
+```
+
+```json
+{"profileId":1,"firstName":"Lina","lastName":"Trabelsi","totalPoints":120,"level":"Apprentice","badges":["First Steps","Explorer","Champion"]}
+```
+
+| Classe | Rôle |
+|---|---|
+| `client/GamificationClient` | `gamification-service`, `GET /api/gamification/students/{studentId}` |
+| `service/ProgressService` | vérifie le profil, appelle Gamification et réunit les deux |
+
+| Cas | Réponse de MS2 |
+|---|---|
+| Profil inconnu | `404`, sans appeler Gamification |
+| Étudiant sans points (Gamification répond 404) | `200` avec 0 point |
+| Réponse de Gamification illisible | `502` |
+| Gamification arrêté, absent d'Eureka ou trop lent (3 s pour se connecter, 5 s pour répondre) | `503` ; les autres endpoints de MS2 fonctionnent |
+
 ## Communication asynchrone (RabbitMQ)
 
 Quand un profil est modifié (`PUT /api/profiles/{id}`), MS2 **publie** l'événement `profile.updated` et répond sans attendre.
@@ -521,18 +547,17 @@ requêtes par seconde, temps de réponse, mémoire Java et connexions MySQL.
 src/main/java/tn/esprit/jobboard/userservice/
 ├── UserServiceApplication.java
 ├── config/       ProfileHealthIndicator, DataInitializer (catalogues), RabbitConfig, SecurityConfig, OpenApiConfig, FeignAuthConfig
-├── client/       StudentCardClient
+├── client/       StudentCardClient, GamificationClient
 ├── controller/   HelloController, ProfileController, SkillController, InterestController
-├── service/      ProfileService, SkillService, InterestService
+├── service/      ProfileService, ProgressService, SkillService, InterestService
 ├── repository/   UserProfileRepository, SkillRepository, InterestRepository
 ├── entity/       UserProfile, Skill, Interest, ProfileSkill, LearningStyle
 ├── dto/          requêtes et réponses de l'API
 ├── mapper/       ProfileMapper (entités <-> DTO)
-├── exception/    GlobalExceptionHandler et exceptions (400, 404, 409)
+├── exception/    GlobalExceptionHandler et exceptions (400, 404, 409, 502, 503)
 ├── event/        ProfileUpdatedEvent, ProfileEventPublisher
 ```
 
 ## Reste à faire
 
 - Interface Next.js.
-- Keycloak dans la Gateway (en équipe).

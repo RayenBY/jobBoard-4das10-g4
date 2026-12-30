@@ -17,7 +17,9 @@ import tn.esprit.jobboard.userservice.dto.ProfileInterestsRequest;
 import tn.esprit.jobboard.userservice.dto.ProfileRequest;
 import tn.esprit.jobboard.userservice.dto.ProfileResponse;
 import tn.esprit.jobboard.userservice.dto.ProfileSkillsRequest;
+import tn.esprit.jobboard.userservice.dto.ProgressResponse;
 import tn.esprit.jobboard.userservice.service.ProfileService;
+import tn.esprit.jobboard.userservice.service.ProgressService;
 
 import java.net.URI;
 import java.security.Principal;
@@ -30,9 +32,11 @@ import java.util.UUID;
 public class ProfileController {
 
     private final ProfileService profileService;
+    private final ProgressService progressService;
 
-    public ProfileController(ProfileService profileService) {
+    public ProfileController(ProfileService profileService, ProgressService progressService) {
         this.profileService = profileService;
+        this.progressService = progressService;
     }
 
     @GetMapping
@@ -59,6 +63,17 @@ public class ProfileController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ProfileResponse findById(@Parameter(description = "Profile id", example = "1") @PathVariable Long id) {
         return profileService.findById(id);
+    }
+
+    @GetMapping("/{id}/progress")
+    @Operation(summary = "Get the points, level and badges of a profile", description = "Synchronous call to Gamification (OpenFeign).")
+    @ApiResponse(responseCode = "200", description = "Progress found (0 points if the learner has none yet)")
+    @ApiResponse(responseCode = "404", description = "Profile not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "503", description = "Gamification is unavailable",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ProgressResponse findProgress(@Parameter(description = "Profile id", example = "1") @PathVariable Long id) {
+        return progressService.findByProfileId(id);
     }
 
     @PostMapping

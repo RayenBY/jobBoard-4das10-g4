@@ -56,7 +56,7 @@ class SecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/profiles", "/api/profiles/me", "/api/profiles/1", "/api/skills", "/api/interests", "/api/users/cards/hello"})
+    @ValueSource(strings = {"/api/profiles", "/api/profiles/me", "/api/profiles/1", "/api/profiles/1/progress", "/api/skills", "/api/interests", "/api/users/cards/hello"})
     void noTokenReturns401(String url) throws Exception {
         mvc.perform(get(url)).andExpect(status().isUnauthorized());
     }

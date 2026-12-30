@@ -348,6 +348,26 @@
           "response": []
         },
         {
+          "name": "Progression du profil 1 (appel a Gamification)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/profiles/1/progress",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "profiles",
+                "1",
+                "progress"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Profils par ids",
           "request": {
             "method": "GET",
