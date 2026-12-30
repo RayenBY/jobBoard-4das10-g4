@@ -1,7 +1,24 @@
-# docker compose up --build  lance : RabbitMQ, Eureka, Gateway, Keycloak, MS5 (base H2 embarquee, securise), Prometheus et Grafana, dans UN reseau Docker.
-# Prerequis : compiler chaque jar une fois (mvnw.cmd package -DskipTests dans 0-Eureka-Server, 0-API-Gateway, 5-Gamification Engine).
-# Arreter : docker compose down      # Dans un conteneur, les services se joignent par leur NOM : eureka, rabbitmq...
-# Pour ajouter un autre microservice : copier le bloc "gamification" en adaptant nom, dossier, port.
+# TOUT le projet dans UN reseau Docker :
+#   docker compose up -d --build      (le premier lancement est long : Maven telecharge les librairies)
+#   docker compose down               (arrete tout ; les donnees restent dans les volumes)
+# Rien a compiler avant : chaque image compile son propre code.
+# Dans un conteneur, les services se joignent par leur NOM : eureka, rabbitmq, keycloak, user-service...
+# Attention : arreter d'abord les services lances depuis IntelliJ, ils utilisent les memes ports.
+
+# Images compilees ici (Eureka, Gateway, MS5) : Maven puis Java, avec un cache Maven partage
+x-java-build: &java-build
+  dockerfile_inline: |
+    FROM maven:3.9-eclipse-temurin-17 AS build
+    WORKDIR /app
+    COPY pom.xml .
+    COPY src ./src
+    RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+    FROM eclipse-temurin:17-jre
+    COPY --from=build /app/target/*.jar /app.jar
+    ENTRYPOINT ["java", "-jar", "/app.jar"]
+
+# Neuf services Java en meme temps : chacun est limite pour tenir sur un PC portable
+x-java-options: &java-options "-Xmx320m -XX:+UseSerialGC"
 
 services:
 
@@ -19,25 +36,18 @@ services:
   eureka:
     build:
       context: ./backend/0-Eureka-Server
-      dockerfile_inline: |
-        FROM eclipse-temurin:17-jre
-        WORKDIR /app
-        COPY target/eureka-server-0.0.1-SNAPSHOT.jar app.jar
-        EXPOSE 8761
-        ENTRYPOINT ["java", "-jar", "app.jar"]
+      <<: *java-build
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
     ports:
       - "8761:8761"        # tableau de bord http://localhost:8761
 
   gateway:
     build:
       context: ./backend/0-API-Gateway
-      dockerfile_inline: |
-        FROM eclipse-temurin:17-jre
-        WORKDIR /app
-        COPY target/gateway-0.0.1-SNAPSHOT.jar app.jar
-        EXPOSE 8089
-        ENTRYPOINT ["java", "-jar", "app.jar"]
+      <<: *java-build
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
       KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
@@ -61,13 +71,25 @@ services:
         source: "./backend/7-Scheduling Service/keycloak"
         target: /opt/keycloak/data/import
         read_only: true
+      - keycloak-data:/opt/keycloak/data   # les comptes gardent le meme id : les profils de MS2 y sont relies
     ports:
       - "8180:8180"        # console http://localhost:8180 (admin / admin)
 
   gamification:
     build:
-      context: "./backend/5-Gamification Engine"
+      # Le .dockerignore de MS5 ne laisse passer que le jar : on part du dossier parent pour compiler ici
+      context: ./backend
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-17 AS build
+        WORKDIR /app
+        COPY ["5-Gamification Engine/pom.xml", "./"]
+        COPY ["5-Gamification Engine/src", "./src"]
+        RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+        FROM eclipse-temurin:17-jre
+        COPY --from=build /app/target/*.jar /app.jar
+        ENTRYPOINT ["java", "-jar", "/app.jar"]
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_URL: http://eureka:8761/eureka
       RABBITMQ_HOST: rabbitmq
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
@@ -100,6 +122,7 @@ services:
     build:
       context: ./backend/1-Student-Cards
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       DB_HOST: student-cards-db
       DB_PASSWORD: root
       EUREKA_URI: http://eureka:8761/eureka
@@ -107,16 +130,12 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/jobboard
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
-      # MS2 n'est pas dans ce compose : on l'appelle sur le PC (IntelliJ ou son propre compose)
-      USER_SERVICE_URL: http://host.docker.internal:8082
       # Apple Wallet : certificats montes depuis le PC (dossier ignore par Git). Sans eux, seul le Wallet repond 503
       SPRING_CONFIG_IMPORT: "optional:file:/app/cert/secret.properties"
       WALLET_P12PATH: /app/cert/pass.p12
       WALLET_WWDRPATH: /app/cert/AppleWWDRCAG4.cer
     volumes:
       - "./backend/1-Student-Cards/apple cert:/app/cert:ro"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     ports:
       - "8081:8081"
     depends_on:
@@ -129,14 +148,207 @@ services:
       keycloak:
         condition: service_started
 
-  # Monitoring : Prometheus collecte /actuator/prometheus de MS5, Grafana affiche le tableau de bord
+  # MS2 - User / Profiling : sa base MySQL + le service
+  user-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: user_db
+    volumes:
+      - user-data:/var/lib/mysql
+    healthcheck: &mysql-ready
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 5s
+      retries: 40
+
+  user-service:
+    build:
+      context: ./backend/2-User-Profiling
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
+      DB_HOST: user-db
+      DB_PASSWORD: root
+      EUREKA_URL: http://eureka:8761/eureka
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      RABBITMQ_HOST: rabbitmq
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    ports:
+      - "8082:8082"
+    depends_on:
+      user-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # MS3 - Course Group : sa base MySQL + le service
+  course-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: course_db
+    volumes:
+      - course-data:/var/lib/mysql
+    healthcheck: *mysql-ready
+
+  course-group-service:
+    build:
+      context: ./backend/3-Course-Group
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
+      SPRING_DATASOURCE_URL: jdbc:mysql://course-db:3306/course_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_JPA_SHOW_SQL: "false"
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8180/realms/jobboard
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    ports:
+      - "8083:8083"
+    depends_on:
+      course-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # MS4 - ML Clustering : sa base MongoDB, le moteur Python (prive) et le service
+  clustering-db:
+    image: mongo:7
+    volumes:
+      - clustering-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 20
+
+  clustering-engine:
+    build:
+      context: "./backend/4-ML Clustering Engine/engine"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8094/health')"]
+      interval: 5s
+      retries: 20
+
+  ml-clustering-service:
+    build:
+      context: "./backend/4-ML Clustering Engine"
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
+      MONGODB_URI: mongodb://clustering-db:27017/clustering_db?serverSelectionTimeoutMS=3000
+      ENGINE_URL: http://clustering-engine:8094
+      EUREKA_URL: http://eureka:8761/eureka/
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    ports:
+      - "8084:8084"
+    depends_on:
+      clustering-db:
+        condition: service_healthy
+      clustering-engine:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # MS6 - Group Feedback : sa base MySQL + le service
+  feedback-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: feedback_db
+    volumes:
+      - feedback-data:/var/lib/mysql
+    healthcheck: *mysql-ready
+
+  group-feedback-service:
+    build:
+      context: "./backend/6-Group Feedback Service"
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
+      MYSQL_HOST: feedback-db
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      EUREKA_URL: http://eureka:8761/eureka
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      RABBITMQ_HOST: rabbitmq
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    ports:
+      - "8086:8086"
+    depends_on:
+      feedback-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # MS7 - Scheduling : base H2 dans un fichier (volume) + le service
+  scheduling-service:
+    build:
+      context: "./backend/7-Scheduling Service"
+    environment:
+      JAVA_TOOL_OPTIONS: *java-options
+      DB_URL: jdbc:h2:file:/app/data/scheduling_db
+      H2_CONSOLE: "false"
+      SPRING_JPA_SHOW_SQL: "false"
+      EUREKA_URL: http://eureka:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/jobboard
+      KEYCLOAK_JWKS: http://keycloak:8180/realms/jobboard/protocol/openid-connect/certs
+    volumes:
+      - scheduling-data:/app/data
+    ports:
+      - "8087:8087"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # Site web Next.js : le navigateur ne parle qu'a lui, et lui appelle la Gateway et Keycloak
+  frontend:
+    build: &frontend-build
+      context: ./frontend
+    image: skilloom-frontend
+    environment: &frontend-urls
+      GATEWAY_URL: http://gateway:8089
+      KEYCLOAK_URL: http://keycloak:8180
+    ports:
+      - "4000:4000"        # http://localhost:4000 (tutor / tutor, student / student, admin / admin)
+    depends_on:
+      - gateway
+      - keycloak
+
+  # Donnees de demonstration, seulement sur demande :
+  #   docker compose --profile demo run --rm demo-data
+  demo-data:
+    profiles: ["demo"]
+    build: *frontend-build
+    image: skilloom-frontend
+    command: node demo/seed.mjs
+    environment: *frontend-urls
+
+  # Monitoring : Prometheus collecte /actuator/prometheus des services, Grafana affiche leurs tableaux de bord
   prometheus:
     image: prom/prometheus
-    volumes:
-      - type: bind
-        source: "./backend/5-Gamification Engine/monitoring/prometheus.yml"
+    configs:
+      - source: prometheus-config
         target: /etc/prometheus/prometheus.yml
-        read_only: true
     ports:
       - "9090:9090"        # http://localhost:9090/targets
     depends_on:
@@ -149,19 +361,58 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
     volumes:
       - grafana-data:/var/lib/grafana
-      - type: bind
-        source: "./backend/5-Gamification Engine/monitoring/grafana/provisioning"
-        target: /etc/grafana/provisioning
-        read_only: true
-      - type: bind
-        source: "./backend/5-Gamification Engine/monitoring/grafana/dashboards"
-        target: /var/lib/grafana/dashboards
-        read_only: true
+      - "./backend/5-Gamification Engine/monitoring/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro"
+      - "./backend/5-Gamification Engine/monitoring/grafana/provisioning/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro"
+      - "./backend/2-User-Profiling/monitoring/dashboard.json:/var/lib/grafana/dashboards/user-service.json:ro"
+      - "./backend/3-Course-Group/monitoring/grafana/dashboards/ms3-course-group-monitoring.json:/var/lib/grafana/dashboards/course-group.json:ro"
+      - "./backend/5-Gamification Engine/monitoring/grafana/dashboards/gamification.json:/var/lib/grafana/dashboards/gamification.json:ro"
+      - "./backend/7-Scheduling Service/monitoring/dashboards/scheduling.json:/var/lib/grafana/dashboards/scheduling.json:ro"
+    configs:
+      - source: grafana-ms3-datasource
+        target: /etc/grafana/provisioning/datasources/ms3.yml
     ports:
       - "3000:3000"        # http://localhost:3000 (admin / admin)
     depends_on:
       - prometheus
 
+configs:
+  prometheus-config:
+    content: |
+      global:
+        scrape_interval: 15s
+      scrape_configs:
+        - job_name: user-service
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["user-service:8082"] }]
+        - job_name: ms3-course-group
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["course-group-service:8083"] }]
+        - job_name: gamification-service
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["gamification:8085"] }]
+        - job_name: group-feedback-service
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["group-feedback-service:8086"] }]
+        - job_name: scheduling-service
+          metrics_path: /actuator/prometheus
+          static_configs: [{ targets: ["scheduling-service:8087"] }]
+  # Le tableau de bord de MS3 cherche Prometheus sous cet identifiant
+  grafana-ms3-datasource:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus MS3
+          uid: PBFA97CFB590B2093
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+
 volumes:
+  keycloak-data:
+  user-data:
+  course-data:
+  clustering-data:
+  feedback-data:
+  scheduling-data:
   grafana-data:
   student-cards-data:
