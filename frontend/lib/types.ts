@@ -44,6 +44,8 @@ export type Cluster = { clusterIndex: number; label: string; size: number };
 export type Level = { id: number; name: string; requiredPoints: number };
 export type Badge = { id: number; name: string; description: string | null; condition: string };
 export type GameProfile = { studentId: number; totalPoints: number; level: Level | null; badges: Badge[]; selectedAvatarId: number | null };
+/** MS2: the profile with what MS2 reads in Gamification. level is null before the first points. */
+export type Progress = { profileId: number; firstName: string; lastName: string; totalPoints: number; level: string | null; badges: string[] };
 export type LevelProgress = {
   totalPoints: number; level: Level | null; nextLevel: Level | null; pointsToNextLevel: number | null; progressPercent: number;
 };

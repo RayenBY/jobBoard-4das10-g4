@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { Trash2, Wrench } from "lucide-react";
+import { Suspense } from "react";
+import { Award, Trash2, Wrench } from "lucide-react";
 import { ActionForm, Confirm, Field, Select, Submit, TextArea } from "@/components/form";
-import { Card, Empty, PageHeader, ServiceError } from "@/components/ui";
+import { Card, Empty, PageHeader, ServiceError, Tag } from "@/components/ui";
 import { addSkill, removeSkill, saveInterests, saveProfile } from "@/lib/actions/profile";
 import { load } from "@/lib/api";
 import { myProfile } from "@/lib/data";
 import { ACADEMIC_LEVELS, LEARNING_STYLES, levelText } from "@/lib/labels";
 import { requireRole } from "@/lib/session";
-import type { Profile, Tag } from "@/lib/types";
+import type { Profile, Progress, Tag as CatalogueItem } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Mon profil" };
 
@@ -21,7 +22,13 @@ export default async function ProfilePage() {
       <PageHeader title={me ? "Mon profil" : "Créer mon profil"} intro="Ces informations servent à vous placer dans un groupe où les profils se complètent." />
       <div className={`grid items-start gap-5 ${me ? "xl:grid-cols-[1.2fr_1fr]" : "max-w-3xl"}`}>
         <Card title="Mes informations"><ProfileForm me={me} /></Card>
-        {me && <div className="flex flex-col gap-5"><Skills me={me} /><Interests me={me} /></div>}
+        {me && (
+          <div className="flex flex-col gap-5">
+            {/* Apart: a slow Gamification does not delay the profile */}
+            <Suspense fallback={<Card title="Ma progression"><p className="text-soft">Chargement des points…</p></Card>}><MyProgress id={me.id} /></Suspense>
+            <Skills me={me} /><Interests me={me} />
+          </div>
+        )}
       </div>
     </>
   );
@@ -48,10 +55,28 @@ function ProfileForm({ me }: { me: Profile | null }) {
   );
 }
 
+/** Asked to MS2, which calls Gamification (synchronous call, OpenFeign). */
+async function MyProgress({ id }: { id: number }) {
+  const progress = await load<Progress>(`/api/profiles/${id}/progress`);
+  return (
+    <Card title="Ma progression">
+      <ServiceError of={progress} name="Points" />
+      {progress.data && (
+        <>
+          <p className="text-4xl font-bold tabular-nums">{progress.data.totalPoints} <span className="text-base font-semibold text-soft">points · {progress.data.level ?? "Beginner"}</span></p>
+          {progress.data.badges.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-2">{progress.data.badges.map((badge) => <Tag key={badge} tone="warning"><Award className="size-3.5" aria-hidden="true" />{badge}</Tag>)}</div>
+          ) : <p className="mt-2 text-soft">Pas encore de badge.</p>}
+        </>
+      )}
+    </Card>
+  );
+}
+
 const SKILL_LEVELS = ["Débutant", "Élémentaire", "Intermédiaire", "Avancé", "Expert"];
 
 async function Skills({ me }: { me: Profile }) {
-  const all = await load<Tag[]>("/api/skills");
+  const all = await load<CatalogueItem[]>("/api/skills");
   return (
     <Card title="Mes compétences">
       <ServiceError of={all} name="Compétences" />
@@ -76,7 +101,7 @@ async function Skills({ me }: { me: Profile }) {
 }
 
 async function Interests({ me }: { me: Profile }) {
-  const all = await load<Tag[]>("/api/interests");
+  const all = await load<CatalogueItem[]>("/api/interests");
   const mine = new Set(me.interests.map((i) => i.id));
   return (
     <Card title="Mes centres d'intérêt">
